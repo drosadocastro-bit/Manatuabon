@@ -218,6 +218,11 @@ def json_response(data, status=200):
     return web.json_response(data, status=status)
 
 
+def error_response(code: str, detail: str, status: int = 500):
+    """Standard error envelope per ADR-006."""
+    return json_response({"error": code, "detail": detail}, status=status)
+
+
 def get_council():
     council = getattr(_consolidate_agent, "council", None)
     if council:
@@ -260,29 +265,37 @@ async def handle_options(request):
 
 async def handle_status(request):
     """GET /status → agent health."""
-    stats = _memory.get_stats()
-    logs = _agent_log.recent(5)
-    last_ingest = None
-    for entry in reversed(logs):
-        if entry["action"] in ("ingest_complete", "manual_ingest"):
-            last_ingest = entry["timestamp"]
-            break
+    try:
+        stats = _memory.get_stats()
+        logs = _agent_log.recent(5)
+        last_ingest = None
+        for entry in reversed(logs):
+            if entry["action"] in ("ingest_complete", "manual_ingest"):
+                last_ingest = entry["timestamp"]
+                break
 
-    return json_response({
-        "running": True,
-        "memories": stats["total_memories"],
-        "auto_hypotheses": stats["total_auto_hypotheses"],
-        "founding_hypotheses": stats["founding_hypotheses"],
-        "last_ingest": last_ingest,
-        "uptime_since": _start_time,
-        "governance": build_governance_diagnostics(),
-    })
+        return json_response({
+            "running": True,
+            "memories": stats["total_memories"],
+            "auto_hypotheses": stats["total_auto_hypotheses"],
+            "founding_hypotheses": stats["founding_hypotheses"],
+            "last_ingest": last_ingest,
+            "uptime_since": _start_time,
+            "governance": build_governance_diagnostics(),
+        })
+    except Exception as e:
+        log.error("status error: %s", e)
+        return error_response("internal_error", "Internal server error", 500)
 
 
 async def handle_memories(request):
     """GET /memories → all agent memories."""
-    memories = _memory.get_memories()
-    return json_response(memories)
+    try:
+        memories = _memory.get_memories()
+        return json_response(memories)
+    except Exception as e:
+        log.error("memories error: %s", e)
+        return error_response("internal_error", "Internal server error", 500)
 
 
 async def handle_get_memory_link_proposals(request):
@@ -297,7 +310,7 @@ async def handle_get_memory_link_proposals(request):
         return json_response(proposals)
     except Exception as e:
         log.error("memory-link-proposals error: %s", e)
-        return json_response({"error": "Internal server error"}, status=500)
+        return error_response("internal_error", "Internal server error", 500)
 
 async def handle_get_evidence_requests(request):
     """GET /api/evidence-requests → structured follow-up tasks for held hypotheses."""
@@ -318,7 +331,7 @@ async def handle_get_evidence_requests(request):
         return json_response(requests_payload)
     except Exception as e:
         log.error("evidence-requests error: %s", e)
-        return json_response({"error": "Internal server error"}, status=500)
+        return error_response("internal_error", "Internal server error", 500)
 
 
 async def handle_review_evidence_request(request):
@@ -332,13 +345,13 @@ async def handle_review_evidence_request(request):
             satisfied_memory_ids=body.get("satisfied_memory_ids") or [],
         )
         if not reviewed:
-            return json_response({"error": "Evidence request not found"}, status=404)
+            return error_response("not_found", "Evidence request not found", 404)
         return json_response(reviewed)
     except ValueError as e:
-        return json_response({"error": "Invalid request parameters"}, status=400)
+        return error_response("bad_request", "Invalid request parameters", 400)
     except Exception as e:
         log.error("review-evidence-request error: %s", e)
-        return json_response({"error": "Internal server error"}, status=500)
+        return error_response("internal_error", "Internal server error", 500)
 
 
 async def handle_generate_memory_link_proposals(request):
@@ -354,7 +367,7 @@ async def handle_generate_memory_link_proposals(request):
         return json_response(result)
     except Exception as e:
         log.error("generate-memory-link-proposals error: %s", e)
-        return json_response({"error": "Internal server error"}, status=500)
+        return error_response("internal_error", "Internal server error", 500)
 
 
 async def handle_review_memory_link_proposal(request):
@@ -364,20 +377,20 @@ async def handle_review_memory_link_proposal(request):
         proposal_id = int(body.get("proposal_id", 0))
         decision = body.get("decision", "")
         if not proposal_id or not decision:
-            return json_response({"error": "Missing proposal_id or decision"}, status=400)
+            return error_response("bad_request", "Missing proposal_id or decision", 400)
         result = _memory.review_memory_link_proposal(
             proposal_id=proposal_id,
             decision=decision,
             reviewer_note=body.get("reviewer_note", ""),
         )
         if not result:
-            return json_response({"error": "Proposal not found"}, status=404)
+            return error_response("not_found", "Proposal not found", 404)
         return json_response(result)
     except ValueError as e:
-        return json_response({"error": "Invalid request parameters"}, status=400)
+        return error_response("bad_request", "Invalid request parameters", 400)
     except Exception as e:
         log.error("review-memory-link-proposal error: %s", e)
-        return json_response({"error": "Internal server error"}, status=500)
+        return error_response("internal_error", "Internal server error", 500)
 
 
 async def handle_query(request):
@@ -389,7 +402,7 @@ async def handle_query(request):
         try:
             body = await request.json()
         except Exception:
-            return json_response({"error": "Invalid JSON body"}, status=400)
+            return error_response("bad_request", "Invalid JSON body", 400)
 
         query = (body.get("prompt") or body.get("q") or "").strip()
         messages = body.get("messages") or []
@@ -403,7 +416,7 @@ async def handle_query(request):
         query = request.query.get("q", "").strip()
 
     if not query:
-        return json_response({"error": "Missing query text"}, status=400)
+        return error_response("bad_request", "Missing query text", 400)
 
     system_prompt = build_agent_context()
 
@@ -445,12 +458,12 @@ async def handle_ingest(request):
     try:
         body = await request.json()
     except Exception:
-        return json_response({"error": "Invalid JSON body"}, status=400)
+        return error_response("bad_request", "Invalid JSON body", 400)
 
     text = body.get("text", "").strip()
     source = body.get("source", "manual")
     if not text:
-        return json_response({"error": "Missing 'text' field"}, status=400)
+        return error_response("bad_request", "Missing 'text' field", 400)
 
     memory_obj = _ingest_agent.ingest_text(text, source)
     if memory_obj:
@@ -463,13 +476,17 @@ async def handle_ingest(request):
             "confidence_reason": memory_obj.get("confidence_reason", "No confidence reason recorded."),
             "hypothesis": memory_obj.get("hypothesis_generated"),
         })
-    return json_response({"error": "Ingest failed"}, status=500)
+    return error_response("internal_error", "Ingest failed", 500)
 
 
 async def handle_hypotheses(request):
     """GET /hypotheses → auto-generated hypotheses."""
-    hyps = _memory.get_auto_hypotheses()
-    return json_response(hyps)
+    try:
+        hyps = _memory.get_auto_hypotheses()
+        return json_response(hyps)
+    except Exception as e:
+        log.error("hypotheses error: %s", e)
+        return error_response("internal_error", "Internal server error", 500)
 
 
 async def handle_all_hypotheses(request):
@@ -496,13 +513,17 @@ async def handle_all_hypotheses(request):
         return json_response(hypotheses)
     except Exception as e:
         log.error("all-hypotheses error: %s", e)
-        return json_response({"error": "Internal server error"}, status=500)
+        return error_response("internal_error", "Internal server error", 500)
 
 
 async def handle_agent_log(request):
     """GET /agent_log → last 50 activities."""
-    entries = _agent_log.recent(50)
-    return json_response(entries)
+    try:
+        entries = _agent_log.recent(50)
+        return json_response(entries)
+    except Exception as e:
+        log.error("agent-log error: %s", e)
+        return error_response("internal_error", "Internal server error", 500)
 
 
 async def handle_consolidate(request):
@@ -511,10 +532,10 @@ async def handle_consolidate(request):
         insight = _consolidate_agent.run()
         if insight:
             return json_response(insight)
-        return json_response({"status": "no_insight_generated"}, status=204)
+        return json_response({"status": "no_insight_generated"})
     except Exception as e:
         log.error("Manual consolidate error: %s", e)
-        return json_response({"error": "Internal server error"}, status=500)
+        return error_response("internal_error", "Internal server error", 500)
 
 async def handle_reject_hypothesis(request):
     """POST /hypotheses/reject → mark an auto-generated hypothesis as rejected."""
@@ -527,17 +548,17 @@ async def handle_reject_hypothesis(request):
             if 0 <= hyp_idx < len(hyps):
                 hyp_id = hyps[hyp_idx]["id"]
         if not hyp_id:
-            return json_response({"error": "Missing hyp_id"}, status=400)
+            return error_response("bad_request", "Missing hyp_id", 400)
 
         updated = _memory.set_auto_hypothesis_status(hyp_id, "rejected_auto")
         if not updated:
-            return json_response({"error": "Hypothesis not found"}, status=404)
+            return error_response("not_found", "Hypothesis not found", 404)
 
         _agent_log.add("hypothesis_rejected", f"Rejected: {updated['title']}")
         return json_response({"status": "ok", "hypothesis": updated})
     except Exception as e:
         log.error("reject-hypothesis error: %s", e)
-        return json_response({"error": "Internal server error"}, status=500)
+        return error_response("internal_error", "Internal server error", 500)
 
 async def handle_update_hypothesis_status(request):
     """POST /hypotheses/status → update an auto-generated hypothesis status by id."""
@@ -546,22 +567,26 @@ async def handle_update_hypothesis_status(request):
         hyp_id = (body.get("hyp_id") or "").strip()
         new_status = (body.get("status") or "").strip()
         if not hyp_id or not new_status:
-            return json_response({"error": "Missing hyp_id or status"}, status=400)
+            return error_response("bad_request", "Missing hyp_id or status", 400)
 
         updated = _memory.set_auto_hypothesis_status(hyp_id, new_status)
         if not updated:
-            return json_response({"error": "Hypothesis not found"}, status=404)
+            return error_response("not_found", "Hypothesis not found", 404)
 
         _agent_log.add("hypothesis_status_updated", f"{updated['title']} → {new_status}")
         return json_response({"status": "ok", "hypothesis": updated})
     except Exception as e:
         log.error("update-hypothesis-status error: %s", e)
-        return json_response({"error": "Internal server error"}, status=500)
+        return error_response("internal_error", "Internal server error", 500)
 
 async def handle_simulations(request):
     """GET /simulations → get all queued simulations."""
-    queue = _memory.get_simulation_queue()
-    return json_response(queue)
+    try:
+        queue = _memory.get_simulation_queue()
+        return json_response(queue)
+    except Exception as e:
+        log.error("simulations error: %s", e)
+        return error_response("internal_error", "Internal server error", 500)
 
 async def handle_dequeue_simulation(request):
     """POST /simulations/dequeue → Colab pulls next pending task."""
@@ -569,10 +594,10 @@ async def handle_dequeue_simulation(request):
         task = _memory.dequeue_simulation()
         if task:
             return json_response(task)
-        return json_response({"status": "empty"}, status=204)
+        return json_response({"status": "empty"})
     except Exception as e:
         log.error("dequeue-simulation error: %s", e)
-        return json_response({"error": "Internal server error"}, status=500)
+        return error_response("internal_error", "Internal server error", 500)
 
 
 async def handle_cloud_proxy(request):
@@ -583,15 +608,15 @@ async def handle_cloud_proxy(request):
     try:
         payload = await request.json()
     except Exception:
-        return json_response({"error": "Invalid JSON body"}, status=400)
+        return error_response("bad_request", "Invalid JSON body", 400)
 
     api_key = payload.get("api_key", "").strip()
     anthropic_body = payload.get("body")
 
     if not api_key:
-        return json_response({"error": "Missing api_key"}, status=400)
+        return error_response("bad_request", "Missing api_key", 400)
     if not anthropic_body:
-        return json_response({"error": "Missing body"}, status=400)
+        return error_response("bad_request", "Missing body", 400)
 
     anthropic_url = "https://api.anthropic.com/v1/messages"
     headers = {
@@ -612,10 +637,10 @@ async def handle_cloud_proxy(request):
                 )
     except aiohttp_client.ClientError as e:
         log.error("Cloud proxy network error: %s", e)
-        return json_response({"error": "Cloud proxy network error"}, status=502)
+        return error_response("bad_gateway", "Cloud proxy network error", 502)
     except Exception as e:
         log.error("Cloud proxy error: %s", e)
-        return json_response({"error": "Internal server error"}, status=500)
+        return error_response("internal_error", "Internal server error", 500)
 
 
 async def handle_cloud_query(request):
@@ -623,14 +648,14 @@ async def handle_cloud_query(request):
     try:
         payload = await request.json()
     except Exception:
-        return json_response({"error": "Invalid JSON body"}, status=400)
+        return error_response("bad_request", "Invalid JSON body", 400)
 
     api_key = (payload.get("api_key") or "").strip()
     prompt = (payload.get("prompt") or "").strip()
     messages = payload.get("messages") or []
 
     if not api_key:
-        return json_response({"error": "Missing api_key"}, status=400)
+        return error_response("bad_request", "Missing api_key", 400)
     if not prompt and messages:
         for entry in reversed(messages):
             if (entry.get("role") or "").strip().lower() == "user":
@@ -638,7 +663,7 @@ async def handle_cloud_query(request):
                 if prompt:
                     break
     if not prompt:
-        return json_response({"error": "Missing prompt"}, status=400)
+        return error_response("bad_request", "Missing prompt", 400)
 
     system_prompt = build_agent_context()
     dialogue_query = build_dialogue_query(prompt, messages)
@@ -674,10 +699,10 @@ async def handle_cloud_query(request):
                 data = json.loads(resp_text)
     except aiohttp_client.ClientError as e:
         log.error("Cloud grounded query network error: %s", e)
-        return json_response({"error": "Cloud query network error"}, status=502)
+        return error_response("bad_gateway", "Cloud query network error", 502)
     except Exception as e:
         log.error("Cloud grounded query error: %s", e)
-        return json_response({"error": "Internal server error"}, status=500)
+        return error_response("internal_error", "Internal server error", 500)
 
     answer = extract_cloud_text(data)
     referenced = extract_referenced_memories(answer)
@@ -702,7 +727,7 @@ async def handle_get_chat(request):
         return json_response(history)
     except Exception as e:
         log.error("get-chat error: %s", e)
-        return json_response({"error": "Internal server error"}, status=500)
+        return error_response("internal_error", "Internal server error", 500)
 
 async def handle_post_chat(request):
     """POST /api/chat → push a new message to SQL history."""
@@ -711,14 +736,14 @@ async def handle_post_chat(request):
         role = (body.get("role") or "").strip()
         content = (body.get("content") or "").strip()
         if not role or not content:
-            return json_response({"error": "Missing role or content"}, status=400)
+            return error_response("bad_request", "Missing role or content", 400)
         _memory.add_chat_message(role, content, body.get("metadata"))
         return json_response({"status": "ok"})
     except ValueError as e:
-        return json_response({"error": str(e)}, status=400)
+        return error_response("bad_request", str(e), 400)
     except Exception as e:
         log.error("post-chat error: %s", e)
-        return json_response({"error": "Internal server error"}, status=500)
+        return error_response("internal_error", "Internal server error", 500)
 
 # ─── HYPOTHESIS REVIEW COUNCIL HANDLERS (Phase 18) ─────────────────
 
@@ -730,14 +755,14 @@ async def handle_council_decisions(request):
         return json_response(decisions)
     except Exception as e:
         log.error("council-decisions error: %s", e)
-        return json_response({"error": "Internal server error"}, status=500)
+        return error_response("internal_error", "Internal server error", 500)
 
 async def handle_council_reviews(request):
     """GET /api/council/reviews?hyp_id=... → full review trace for a hypothesis."""
     try:
         hyp_id = request.query.get("hyp_id", "").strip()
         if not hyp_id:
-            return json_response({"error": "Missing ?hyp_id= parameter"}, status=400)
+            return error_response("bad_request", "Missing ?hyp_id= parameter", 400)
         reviews = _memory.get_reviews_for_hypothesis(hyp_id)
         decision = _memory.get_decision_for_hypothesis(hyp_id)
         evidence_requests = _memory.get_evidence_requests(status="all", hypothesis_id=hyp_id, limit=50)
@@ -745,7 +770,7 @@ async def handle_council_reviews(request):
         return json_response({"reviews": reviews, "decision": decision, "hypothesis": hypothesis, "evidence_requests": evidence_requests})
     except Exception as e:
         log.error("council-reviews error: %s", e)
-        return json_response({"error": "Internal server error"}, status=500)
+        return error_response("internal_error", "Internal server error", 500)
 
 async def handle_viz_transients(request):
     """GET /api/viz/transients?target=...&limit=20 → High-energy monitor data."""
@@ -756,7 +781,7 @@ async def handle_viz_transients(request):
         return json_response(transients)
     except Exception as e:
         log.error("viz/transients error: %s", e)
-        return json_response({"error": "Internal server error"}, status=500)
+        return error_response("internal_error", "Internal server error", 500)
 
 async def handle_viz_missions(request):
     """GET /api/viz/missions?name=...&limit=20 → Artemis II/Mission telemetry."""
@@ -767,7 +792,7 @@ async def handle_viz_missions(request):
         return json_response(missions)
     except Exception as e:
         log.error("viz/missions error: %s", e)
-        return json_response({"error": "Internal server error"}, status=500)
+        return error_response("internal_error", "Internal server error", 500)
 
 async def handle_council_override(request):
     """POST /api/council/override → Danny manually overrides a decision."""
@@ -778,12 +803,12 @@ async def handle_council_override(request):
         rationale = (body.get("rationale") or body.get("reason") or "").strip()
         actor = (body.get("actor") or "human_override").strip() or "human_override"
         if not hyp_id or not new_status:
-            return json_response({"error": "Missing hyp_id or new_status"}, status=400)
+            return error_response("bad_request", "Missing hyp_id or new_status", 400)
         if len(rationale) < 12:
-            return json_response({"error": "Manual override rationale must be at least 12 characters"}, status=400)
+            return error_response("bad_request", "Manual override rationale must be at least 12 characters", 400)
         updated = _memory.update_hypothesis_status(hyp_id, new_status, rationale=rationale, actor=actor)
         if not updated:
-            return json_response({"error": "Hypothesis not found"}, status=404)
+            return error_response("not_found", "Hypothesis not found", 404)
         _agent_log.add("council_override", f"Manual override: {updated['title']} → {new_status}", {
             "hypothesis_id": hyp_id,
             "previous_status": updated.get("previous_status"),
@@ -794,7 +819,7 @@ async def handle_council_override(request):
         return json_response({"status": "ok", "hypothesis": updated})
     except Exception as e:
         log.error("council-override error: %s", e)
-        return json_response({"error": "Internal server error"}, status=500)
+        return error_response("internal_error", "Internal server error", 500)
 
 
 async def handle_council_reprocess(request):
@@ -802,7 +827,7 @@ async def handle_council_reprocess(request):
     try:
         council = get_council()
         if not council:
-            return json_response({"error": "Council is not active in this runtime"}, status=503)
+            return error_response("service_unavailable", "Council is not active in this runtime", 503)
 
         body = await request.json()
         hyp_id = (body.get("hyp_id") or "").strip()
@@ -822,14 +847,18 @@ async def handle_council_reprocess(request):
         return json_response(result)
     except Exception as e:
         log.error("council-reprocess error: %s", e)
-        return json_response({"error": "Internal server error"}, status=500)
+        return error_response("internal_error", "Internal server error", 500)
 
 # ─── OBSERVATORY VIZ HANDLERS ─────────────────────────────────────────
 
 async def handle_viz_timeline(request):
     """GET /api/viz/timeline → MAST queue history for observation timeline."""
-    queue = _memory.get_mast_queue_stats()
-    return json_response(queue)
+    try:
+        queue = _memory.get_mast_queue_stats()
+        return json_response(queue)
+    except Exception as e:
+        log.error("viz/timeline error: %s", e)
+        return error_response("internal_error", "Internal server error", 500)
 
 
 async def handle_viz_skymap(request):
@@ -858,56 +887,64 @@ async def handle_viz_skymap(request):
 
 async def handle_viz_hypotheses(request):
     """GET /api/viz/hypotheses → all hypotheses + confidence history."""
-    all_hyps = _memory.get_all_hypotheses(normalized=True)
-    for h in all_hyps:
-        h["type"] = h.get("origin", "founding")
-        h["confidence_history"] = _memory.get_confidence_history(h.get("id"))
+    try:
+        all_hyps = _memory.get_all_hypotheses(normalized=True)
+        for h in all_hyps:
+            h["type"] = h.get("origin", "founding")
+            h["confidence_history"] = _memory.get_confidence_history(h.get("id"))
 
-    return json_response(all_hyps)
+        return json_response(all_hyps)
+    except Exception as e:
+        log.error("viz/hypotheses error: %s", e)
+        return error_response("internal_error", "Internal server error", 500)
 
 
 async def handle_viz_network(request):
     """GET /api/viz/network → memory-hypothesis connection graph."""
-    memories = _memory.get_memories()
-    hypotheses = _memory.get_founding_hypotheses() + _memory.get_auto_hypotheses()
-    
-    nodes = []
-    edges = []
-    
-    # Memory nodes
-    for m in memories[-50:]:
-        nodes.append({
-            "id": f"mem_{m['id']}",
-            "label": m.get("summary", "")[:40],
-            "type": "memory",
-            "group": "memory",
-        })
-    
-    # Hypothesis nodes
-    for h in hypotheses:
-        hid = h.get("id", "?")
-        nodes.append({
-            "id": f"hyp_{hid}",
-            "label": h.get("title", hid)[:40],
-            "type": "hypothesis",
-            "group": "hypothesis",
-            "status": h.get("status", "active"),
-        })
-    
-    # Edges: connect memories that reference hypotheses
-    for m in memories[-50:]:
-        summary = m.get("summary", "").lower()
+    try:
+        memories = _memory.get_memories()
+        hypotheses = _memory.get_founding_hypotheses() + _memory.get_auto_hypotheses()
+        
+        nodes = []
+        edges = []
+        
+        # Memory nodes
+        for m in memories[-50:]:
+            nodes.append({
+                "id": f"mem_{m['id']}",
+                "label": m.get("summary", "")[:40],
+                "type": "memory",
+                "group": "memory",
+            })
+        
+        # Hypothesis nodes
         for h in hypotheses:
-            hid = h.get("id", "")
-            title = h.get("title", "").lower()
-            if hid.lower() in summary or (title and title[:15] in summary):
-                edges.append({
-                    "source": f"mem_{m['id']}",
-                    "target": f"hyp_{hid}",
-                    "relation": "references",
-                })
-    
-    return json_response({"nodes": nodes, "edges": edges})
+            hid = h.get("id", "?")
+            nodes.append({
+                "id": f"hyp_{hid}",
+                "label": h.get("title", hid)[:40],
+                "type": "hypothesis",
+                "group": "hypothesis",
+                "status": h.get("status", "active"),
+            })
+        
+        # Edges: connect memories that reference hypotheses
+        for m in memories[-50:]:
+            summary = m.get("summary", "").lower()
+            for h in hypotheses:
+                hid = h.get("id", "")
+                title = h.get("title", "").lower()
+                if hid.lower() in summary or (title and title[:15] in summary):
+                    edges.append({
+                        "source": f"mem_{m['id']}",
+                        "target": f"hyp_{hid}",
+                        "relation": "references",
+                    })
+        
+        return json_response({"nodes": nodes, "edges": edges})
+    except Exception as e:
+        log.error("viz/network error: %s", e)
+        return error_response("internal_error", "Internal server error", 500)
 
 
 # ─── APP FACTORY ─────────────────────────────────────────────────────

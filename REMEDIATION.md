@@ -181,8 +181,9 @@ This plan tracks known debt and prioritizes remediation.
 ### D7: Error Response Inconsistency
 
 **Severity:** LOW  
-**Status:** Open  
-**Found:** April 11, 2026
+**Status:** ✅ Resolved (Phase 21)  
+**Found:** April 11, 2026  
+**Resolved:** April 12, 2026
 
 | Issue | Detail |
 |---|---|
@@ -192,9 +193,9 @@ This plan tracks known debt and prioritizes remediation.
 
 **Remediation:**
 
-- [ ] R7.1: Define standard error response shape: `{"error": "<code>", "detail": "<msg>"}`
-- [ ] R7.2: Audit all bridge handlers for consistent error returns
-- [ ] R7.3: Document all endpoints in ADR or dedicated API doc
+- [x] R7.1: Define standard error response shape: `{"error": "<code>", "detail": "<msg>"}` — Phase 21
+- [x] R7.2: Audit all bridge handlers for consistent error returns — Phase 21 (32 endpoints, 49 error sites migrated)
+- [x] R7.3: Document all endpoints in ADR or dedicated API doc — ADR-006 (Phase 21)
 
 ---
 
