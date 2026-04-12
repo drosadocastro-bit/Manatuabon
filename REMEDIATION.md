@@ -142,13 +142,13 @@ This plan tracks known debt and prioritizes remediation.
 ### D5: Monolith Debt
 
 **Severity:** MEDIUM  
-**Status:** In Progress (M1, M4 complete — Phase 23)  
+**Status:** In Progress (M1, M2, M4 complete — Phase 23)  
 **Found:** April 11, 2026
 
 | Issue | Detail |
 |---|---|
-| `manatuabon_agent.py` = 2,685 lines | 5 classes, God-file |
-| All files in root directory | No package structure |
+| `manatuabon_agent.py` = ~~2,685~~ 124 lines | Re-export wrapper + main() only |
+| All files in root directory | Package structure created |
 | Circular dependency risk | Agent imports bridge, bridge imports agent |
 | 15+ importers duplicating patterns | No base class or shared utilities |
 
@@ -156,7 +156,7 @@ This plan tracks known debt and prioritizes remediation.
 
 - [x] R5.1a: M1 — Package skeleton (`manatuabon/`, `manatuabon/workers/`, `PROJECT_ROOT`, `schema_constants`)
 - [x] R5.1b: M4 — Workers extracted (`mast`, `radio`, `transient`, `mission`, `simulation` → `manatuabon/workers/`)
-- [ ] R5.1c: M2 — Extract MemoryManager → `manatuabon/core/`
+- [x] R5.1c: M2 — All 5 classes extracted to `manatuabon/core/` (MemoryManager, IngestAgent, ConsolidateAgent, NemotronClient, AgentLog)
 - [ ] R5.1d: M3 — Extract Governance → `manatuabon/governance/`
 - [ ] R5.1e: M5 — Extract Fetchers + Importers (= D8)
 - [ ] R5.1f: M6 — Extract Bridge + DB

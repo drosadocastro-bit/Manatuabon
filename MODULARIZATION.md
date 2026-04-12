@@ -187,13 +187,21 @@ WALKTHROUGH.md
 
 **Risk:** High (most-imported class)  
 **Effort:** Medium  
-**Dependency:** M1
+**Dependency:** M1  
+**Status:** ✅ COMPLETE (Phase 23)
 
-1. Move `MemoryManager` to `manatuabon/core/memory_manager.py`
-2. Add re-export in `manatuabon_agent.py`: `from manatuabon.core.memory_manager import MemoryManager`
-3. Verify all 22+ importers/workers still resolve
-4. Extract `AgentLog`, `NemotronClient` to their own files
-5. Verify: full test suite
+1. ✅ Created `manatuabon/core/` package with `__init__.py`
+2. ✅ Extracted all 5 classes + 2 system prompts + `parse_filename_metadata`:
+   - `manatuabon/core/memory_manager.py` — MemoryManager (1,272 lines)
+   - `manatuabon/core/ingest_agent.py` — IngestAgent + WatcherHandler (808 lines)
+   - `manatuabon/core/consolidate_agent.py` — ConsolidateAgent (222 lines)
+   - `manatuabon/core/nemotron_client.py` — NemotronClient (46 lines)
+   - `manatuabon/core/agent_log.py` — AgentLog (36 lines)
+3. ✅ `manatuabon_agent.py` reduced from 2,685 → 124 lines (re-exports + main)
+4. ✅ All 35+ consumers resolve via backward-compatible re-exports
+5. ✅ Constants (SUPPORTED_EXTENSIONS, MEMORY_DOMAIN_KEYWORDS, etc.)
+   moved to `ingest_agent.py` to avoid circular imports
+6. ✅ Verified: 328 passed
 
 ### Phase M3: Extract Governance
 
