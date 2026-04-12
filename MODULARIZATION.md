@@ -1,6 +1,6 @@
 # Manatuabon — Modularization Plan
 
-**Status:** In Progress (M1, M2, M3, M4 complete)  
+**Status:** In Progress (M1, M2, M3, M4, M5 complete)  
 **Date:** April 11, 2026  
 **Owner:** Danny + Copilot  
 **ADR:** docs/decisions/ADR-001.md
@@ -250,13 +250,27 @@ WALKTHROUGH.md
 
 **Risk:** Low  
 **Effort:** Medium  
-**Dependency:** M2
+**Dependency:** M2  
+**Status:** ✅ COMPLETE (Phase 24)
 
-1. Create `base_fetcher.py` with shared request + offline guard
-2. Move `data_fetch_agent.py` functions to individual fetcher modules
-3. Create `base_snapshot_importer.py` with shared parse + bundle logic
-4. Migrate importers to inherit base classes
-5. Verify: importer tests
+1. ✅ Created `manatuabon/fetchers/` package (3 files):
+   - `data_fetch_agent.py` — LIGO/arXiv/SDSS/Gaia/Exoplanets/Swift/Fermi/MAXI
+   - `cross_correlator.py` — cross-correlation engine
+   - `extinction_lookup.py` — galactic E(B-V) lookup
+2. ✅ Created `manatuabon/importers/` package (13 files):
+   - `pulsar_glitch_importer.py` — critical hub (16+ downstream consumers)
+   - 9 snapshot importers (arxiv, gaia, ztf, panstarrs, sdss, mast, gwosc, gracedb, openuniverse)
+   - `pulsar_recovery_paper_importer.py`
+   - `openuniverse_catalog_normalizer.py` + `openuniverse_catalog_pipeline.py`
+3. ✅ Created `manatuabon/importers/anomaly/` sub-package (5 files):
+   - `gaia_ztf_anomaly_worker.py`, `gaia_sdss_anomaly_worker.py`,
+     `gaia_panstarrs_anomaly_worker.py`, `cross_survey_catalog_anomaly_worker.py`,
+     `anomaly_benchmark_worker.py`
+4. ✅ All `Path(__file__)` → `PROJECT_ROOT` (hub + 2 fetchers)
+5. ✅ All 21 root files replaced with thin re-export wrappers
+   - `def main()` files: direct import + call
+   - Inline `__main__` files: `runpy.run_module()` for correct invocation
+6. ✅ Verified: 328 passed
 
 ### Phase M6: Extract Bridge + DB
 
