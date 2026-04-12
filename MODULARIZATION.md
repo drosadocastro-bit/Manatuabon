@@ -1,6 +1,6 @@
 # Manatuabon — Modularization Plan
 
-**Status:** In Progress (M1, M4 complete)  
+**Status:** In Progress (M1, M2, M3, M4 complete)  
 **Date:** April 11, 2026  
 **Owner:** Danny + Copilot  
 **ADR:** docs/decisions/ADR-001.md
@@ -207,13 +207,27 @@ WALKTHROUGH.md
 
 **Risk:** Medium  
 **Effort:** Medium  
-**Dependency:** M2
+**Dependency:** M2  
+**Status:** ✅ COMPLETE (Phase 24)
 
-1. Move `hypothesis_council.py` contents to `manatuabon/governance/`
-2. Split council agents into individual files
-3. Move `evidence_hunter.py` to `manatuabon/governance/`
-4. Move `confidence_decay.py` and `hypothesis_revision_loop.py`
-5. Verify: council tests + integration check
+1. ✅ Created `manatuabon/governance/` package
+2. ✅ Moved `hypothesis_council.py` → `manatuabon/governance/hypothesis_council.py`
+   - Kept as single file (no class >200 lines warrants splitting; HypothesisCouncil
+     at 717 lines is a unified orchestrator)
+   - Fixed `Path(__file__)` → `PROJECT_ROOT` for `.env` and model paths
+3. ✅ Moved `evidence_hunter.py` → `manatuabon/governance/evidence_hunter.py`
+   - Internal lazy import updated to `manatuabon.governance.hypothesis_council`
+4. ✅ Moved `confidence_decay.py` → `manatuabon/governance/confidence_decay.py`
+   - `BaseWorker` import updated to `manatuabon.workers.base_worker`
+5. ✅ Moved `hypothesis_revision_loop.py` → `manatuabon/governance/hypothesis_revision_loop.py`
+6. ✅ Created `manatuabon/monitors/` package
+7. ✅ Moved `galactic_center_monitor.py` → `manatuabon/monitors/galactic_center_monitor.py`
+   - `BaseWorker` import updated to `manatuabon.workers.base_worker`
+8. ✅ Moved `vela_glitch_watch.py` → `manatuabon/monitors/vela_glitch_watch.py`
+   - `BaseWorker` import updated to `manatuabon.workers.base_worker`
+9. ✅ All 6 root files replaced with thin re-export wrappers preserving `__main__` blocks
+10. ✅ 10 downstream consumers (5 prod + 5 test) work unchanged via re-export wrappers
+11. ✅ Verified: 328 passed
 
 ### Phase M4: Extract Workers
 

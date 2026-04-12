@@ -142,7 +142,7 @@ This plan tracks known debt and prioritizes remediation.
 ### D5: Monolith Debt
 
 **Severity:** MEDIUM  
-**Status:** In Progress (M1, M2, M4 complete — Phase 23)  
+**Status:** In Progress (M1, M2, M3, M4 complete — Phase 23-24)  
 **Found:** April 11, 2026
 
 | Issue | Detail |
@@ -157,7 +157,7 @@ This plan tracks known debt and prioritizes remediation.
 - [x] R5.1a: M1 — Package skeleton (`manatuabon/`, `manatuabon/workers/`, `PROJECT_ROOT`, `schema_constants`)
 - [x] R5.1b: M4 — Workers extracted (`mast`, `radio`, `transient`, `mission`, `simulation` → `manatuabon/workers/`)
 - [x] R5.1c: M2 — All 5 classes extracted to `manatuabon/core/` (MemoryManager, IngestAgent, ConsolidateAgent, NemotronClient, AgentLog)
-- [ ] R5.1d: M3 — Extract Governance → `manatuabon/governance/`
+- [x] R5.1d: M3 — Governance extracted (`hypothesis_council`, `evidence_hunter`, `confidence_decay`, `hypothesis_revision_loop` → `manatuabon/governance/`; `galactic_center_monitor`, `vela_glitch_watch` → `manatuabon/monitors/`)
 - [ ] R5.1e: M5 — Extract Fetchers + Importers (= D8)
 - [ ] R5.1f: M6 — Extract Bridge + DB
 - [ ] R5.1g: M7 — Test consolidation → `tests/`

@@ -1,3 +1,13 @@
+# DEPRECATED — import from manatuabon.governance.confidence_decay instead.
+# This re-export wrapper exists for backward compatibility (ADR-001 / M3).
+from manatuabon.governance.confidence_decay import *  # noqa: F401,F403
+from manatuabon.governance.confidence_decay import (  # noqa: F401
+    ConfidenceDecayWorker,
+    main,
+)
+
+if __name__ == "__main__":
+    main()
 """
 MANATUABON CONFIDENCE DECAY WORKER
 =====================================
