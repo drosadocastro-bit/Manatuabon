@@ -1,6 +1,6 @@
 # Manatuabon — Modularization Plan
 
-**Status:** Proposed  
+**Status:** In Progress (M1, M4 complete)  
 **Date:** April 11, 2026  
 **Owner:** Danny + Copilot  
 **ADR:** docs/decisions/ADR-001.md
@@ -172,13 +172,16 @@ WALKTHROUGH.md
 
 **Risk:** Low  
 **Effort:** Small  
-**Dependency:** None
+**Dependency:** None  
+**Status:** ✅ COMPLETE (Phase 23)
 
-1. Create `manatuabon/` package with `__init__.py`
-2. Create `manatuabon/workers/base_worker.py` with `BaseWorker` ABC
-3. Write `tests/test_workers/test_base_worker.py`
-4. Migrate `mast_worker.py` to inherit `BaseWorker` (keep original as thin wrapper)
-5. Verify: `python -m pytest -v` + startup check
+1. ✅ Created `manatuabon/` package with `__init__.py` (exports `PROJECT_ROOT`)
+2. ✅ Created `manatuabon/workers/base_worker.py` with `BaseWorker` ABC
+3. ✅ `test_base_worker.py` — 23 tests (from Phase 20/D4)
+4. ✅ All 8 workers inherit `BaseWorker` (from Phase 20/D4)
+5. ✅ Moved `schema_constants.py` → `manatuabon/schema_constants.py`
+6. ✅ Root files replaced with thin re-export wrappers
+7. ✅ Verified: 328 passed, startup check OK
 
 ### Phase M2: Extract MemoryManager
 
@@ -208,12 +211,18 @@ WALKTHROUGH.md
 
 **Risk:** Low  
 **Effort:** Small  
-**Dependency:** M1
+**Dependency:** M1  
+**Status:** ✅ COMPLETE (Phase 23)
 
-1. Migrate `radio_worker`, `transient_worker`, `mission_worker` to inherit `BaseWorker`
-2. Move all to `manatuabon/workers/`
-3. Extract simulation physics engines to `manatuabon/workers/simulation/`
-4. Verify: worker tests + startup check
+1. ✅ All 5 queue workers inherit `BaseWorker` (from Phase 20/D4)
+2. ✅ Moved `mast_worker`, `radio_worker`, `transient_worker`,
+   `mission_worker`, `simulation_worker` → `manatuabon/workers/`
+3. ✅ Package workers use relative imports (`from .base_worker`)
+   and `PROJECT_ROOT` for path resolution
+4. ✅ Root files replaced with thin re-export wrappers preserving
+   `__main__` entrypoints for `start_manatuabon.ps1`
+5. ✅ `__all__` added to `simulation_worker` for `_classify` re-export
+6. ✅ Verified: 328 passed
 
 ### Phase M5: Extract Fetchers + Importers
 
