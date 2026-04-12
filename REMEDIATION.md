@@ -78,8 +78,9 @@ This plan tracks known debt and prioritizes remediation.
 ### D3: Decision Amnesia
 
 **Severity:** MEDIUM  
-**Status:** Open  
-**Found:** April 11, 2026
+**Status:** ✅ Resolved (Phase 21)  
+**Found:** April 11, 2026  
+**Resolved:** April 12, 2026
 
 | Issue | Detail |
 |---|---|
@@ -89,13 +90,13 @@ This plan tracks known debt and prioritizes remediation.
 
 **Remediation:**
 
-- [ ] R3.1: Create `docs/decisions/` with initial ADRs (see Seed ADRs below)
-- [ ] R3.2: ADR-001: Modularization decision
-- [ ] R3.3: ADR-002: Queue schema contract
-- [ ] R3.4: ADR-003: Offline-first architecture
-- [ ] R3.5: ADR-004: Council reviewer count and composition
-- [ ] R3.6: ADR-005: Confidence decay model (exponential + floor)
-- [ ] R3.7: Going forward, write an ADR for any non-obvious decision
+- [x] R3.1: Create `docs/decisions/` with initial ADRs (see Seed ADRs below) — Phase 18
+- [x] R3.2: ADR-001: Modularization decision — Phase 18
+- [x] R3.3: ADR-002: Queue schema contract — Phase 18
+- [x] R3.4: ADR-003: Offline-first architecture — Phase 18
+- [x] R3.5: ADR-004: Council reviewer count and composition — Phase 21
+- [x] R3.6: ADR-005: Confidence decay model (exponential + floor) — Phase 21
+- [x] R3.7: Going forward, write an ADR for any non-obvious decision
 
 ---
 
