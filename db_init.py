@@ -300,6 +300,7 @@ def init_db(db_path: str | Path = DB_PATH):
     c.execute("UPDATE mast_queue SET status='done' WHERE status='completed'")
     c.execute("UPDATE radio_queue SET status='done' WHERE status='completed'")
     c.execute("UPDATE simulations SET status='done' WHERE status='completed'")
+    c.execute("UPDATE simulations SET status='running' WHERE status='processing'")
 
     # Align radio_queue schema with mast_queue (add retry columns)
     radio_cols = {row[1] for row in c.execute("PRAGMA table_info(radio_queue)").fetchall()}

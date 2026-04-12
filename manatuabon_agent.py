@@ -1079,7 +1079,7 @@ class MemoryManager:
         with self._get_conn() as c:
             row = c.execute("SELECT * FROM simulations WHERE status='pending' ORDER BY queued_at ASC LIMIT 1").fetchone()
             if row:
-                c.execute("UPDATE simulations SET status='processing' WHERE id=?", (row["id"],))
+                c.execute("UPDATE simulations SET status='running' WHERE id=?", (row["id"],))
                 c.commit()
                 log.info("SQL Simulation dequeued: %s", row["id"])
                 return {"id": row["id"], "parameters": json.loads(row["parameters"])}

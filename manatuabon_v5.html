@@ -5270,8 +5270,8 @@ Keep answers incredibly sharp, deeply factual, format beautifully using markdown
         }
 
         list.innerHTML = queue.map(q => {
-          let statusColor = q.status === 'processing' ? 'var(--warning)' : 'var(--text-muted)';
-          let statusIcon = q.status === 'processing' ? '⚙️' : '⏳';
+          let statusColor = q.status === 'running' ? 'var(--warning)' : 'var(--text-muted)';
+          let statusIcon = q.status === 'running' ? '⚙️' : '⏳';
           return `
             <div style="background:rgba(255,255,255,0.05); padding:8px; border-radius:4px; border-left:2px solid ${statusColor};">
                <div style="display:flex; justify-content:space-between; margin-bottom:4px;">

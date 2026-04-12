@@ -1,10 +1,10 @@
 # ADR-002: Queue Schema Contract
 
 ## Status
-Accepted
+Accepted — Enforced (Phase 22)
 
 ## Date
-2026-04-11
+2026-04-11 (accepted) | 2026-04-12 (enforced)
 
 ## Context
 Manatuabon uses three queue tables (`mast_queue`, `radio_queue`, `simulations`)
@@ -54,7 +54,35 @@ No other status values are permitted in queue tables. Hypothesis statuses
 - All queue workers can share a `BaseWorker` class
 - Schema migrations in `db_init.py` enforce the contract
 - New workers must include all required columns
-- Status constants should be defined once and imported (not inline strings)
+- Status constants are defined in `schema_constants.py` and enforced by `test_schema_contract.py`
+
+### Enforcement (Phase 22)
+
+- **`schema_constants.py`**: Single source of truth for `QUEUE_TABLES`, `QUEUE_REQUIRED_COLUMNS`, `QUEUE_STATUSES`, plus hypothesis, evidence request, and proposal status enums
+- **`test_schema_contract.py`** (20 tests): Validates table structure, column presence, defaults, no legacy statuses, and no `'processing'` regression
+- **`db_init.py`**: Migration normalizes `'processing'` → `'running'` and `'completed'` → `'done'`
+- **Bug fix**: `manatuabon_agent.py` `dequeue_simulation()` was setting `status='processing'` — now uses `'running'` per this ADR
+
+### Full Table Catalog
+
+| Table | Type | ADR-002 Scoped? | Notes |
+|---|---|---|---|
+| `mast_queue` | Queue | Yes | Fully compliant |
+| `radio_queue` | Queue | Yes | Compliant after migration |
+| `simulations` | Queue | Yes | Compliant after Phase 22 fix |
+| `hypotheses` | Data | No | Governed by GOVERNANCE.md §6 |
+| `memories` | Data | No | |
+| `metadata` | Data | No | |
+| `confidence_history` | Audit | No | Append-only |
+| `dead_letters` | Operational | No | |
+| `hypothesis_reviews` | Audit | No | Append-only |
+| `hypothesis_decisions` | Audit | No | Append-only |
+| `hypothesis_overrides` | Audit | No | Append-only |
+| `memory_link_proposals` | Workflow | No | Own status enum in `schema_constants.py` |
+| `evidence_requests` | Workflow | No | Own status enum in `schema_constants.py` |
+| `transients` | Data | No | |
+| `missions` | Data | No | |
+| `chat_history` | Data | No | |
 
 ## Governance Impact
 None — queue schema is operational infrastructure, not governance-sensitive.

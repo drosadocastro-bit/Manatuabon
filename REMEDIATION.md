@@ -51,8 +51,9 @@ This plan tracks known debt and prioritizes remediation.
 ### D2: Schema Drift Debt
 
 **Severity:** HIGH  
-**Status:** Partially Remediated  
-**Found:** April 10, 2026 | Fixed: radio_queue + simulations aligned
+**Status:** ✅ Resolved (Phase 22)  
+**Found:** April 10, 2026 | Fixed: radio_queue + simulations aligned  
+**Resolved:** April 12, 2026
 
 | Issue | Detail |
 |---|---|
@@ -67,11 +68,12 @@ This plan tracks known debt and prioritizes remediation.
 - [x] R2.2: Normalize status values to `done` everywhere
 - [x] R2.3: Add migration logic in `db_init.py`
 
-**Remediation (remaining):**
+**Remediation (remaining → completed Phase 22):**
 
-- [ ] R2.4: Define schema contract as Python constants (table names, column names, status enums)
-- [ ] R2.5: Schema validation test — assert all queue tables have `status`, `attempts`, `last_run`
-- [ ] R2.6: Document table schemas in ADR-002
+- [x] R2.4: Define schema contract as Python constants — `schema_constants.py` (Phase 22)
+- [x] R2.5: Schema validation test — `test_schema_contract.py`, 20 tests (Phase 22)
+- [x] R2.6: Document table schemas in ADR-002 — updated with full catalog (Phase 22)
+- [x] R2.7: Fix `dequeue_simulation()` using `'processing'` instead of `'running'` (Phase 22)
 
 ---
 
