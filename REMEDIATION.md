@@ -163,8 +163,9 @@ This plan tracks known debt and prioritizes remediation.
 ### D6: Prompt/Instruction Drift
 
 **Severity:** LOW  
-**Status:** Open  
-**Found:** April 11, 2026
+**Status:** ✅ Resolved (Phase 22)  
+**Found:** April 11, 2026  
+**Resolved:** April 12, 2026
 
 | Issue | Detail |
 |---|---|
@@ -174,9 +175,9 @@ This plan tracks known debt and prioritizes remediation.
 
 **Remediation:**
 
-- [x] R6.1: Create 5 adapted agent skills in `skills/`
-- [ ] R6.2: Update Copilot instructions to reference skills and current architecture
-- [ ] R6.3: Review instructions quarterly or after major phases
+- [x] R6.1: Create 5 adapted agent skills in `skills/` — Phase 18
+- [x] R6.2: Update Copilot instructions to reference skills and current architecture — Phase 22
+- [x] R6.3: Review instructions quarterly or after major phases — Phase 22 (post D1–D4, D7, D2)
 
 ---
 
