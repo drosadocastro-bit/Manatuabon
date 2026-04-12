@@ -1,16 +1,20 @@
-import os
-import sys
-import time
-import sqlite3
 import argparse
+import logging
+import sqlite3
+import time
 from datetime import datetime
 from pathlib import Path
+
 from db_init import ensure_runtime_db
+from base_worker import BaseWorker
+
 try:
     from astroquery.alma import Alma
 except ImportError:
     Alma = None
-    print("[WARNING] astroquery.alma is missing. ALMA queries will fail. Run: pip install astroquery")
+    logging.getLogger("manatuabon.radio_worker").warning(
+        "astroquery.alma is missing. ALMA queries will fail. Run: pip install astroquery"
+    )
 
 # Historical SETI Dataset Mocks (Since no simple API exists for raw BLC-1/WOW retrieval)
 # This includes the SNR, Bandwidth, and Noise Profile requested by Danny.
@@ -137,48 +141,75 @@ def query_seti(target: str, inbox_dir: Path):
         write_inbox_report(inbox_dir, f"{target.replace(' ', '_')}_SETI_miss.txt", content)
 
 def process_queue(db_path: Path, inbox_dir: Path):
-    try:
-        ensure_runtime_db(db_path, migrate=False).close()
-        conn = sqlite3.connect(db_path)
-        conn.row_factory = sqlite3.Row
-        c = conn.cursor()
+    """Legacy module-level function — delegates to RadioWorker."""
+    worker = RadioWorker(db_path=db_path, inbox_path=inbox_dir)
+    worker.run_once()
 
-        c.execute("SELECT * FROM radio_queue WHERE status = 'pending' ORDER BY queued_at ASC LIMIT 5")
-        tasks = c.fetchall()
-        
-        for task in tasks:
-            task_id = task["id"]
-            tgt = task["target_name"]
-            tgt_type = task["target_type"].upper()
-            
-            print(f"[Radio Worker] Processing {tgt_type} task for: {tgt}")
-            
-            if tgt_type == "ALMA":
-                query_alma(tgt, inbox_dir)
-            elif tgt_type == "SETI":
-                query_seti(tgt, inbox_dir)
-            else:
-                write_inbox_report(inbox_dir, f"UnknownRadioType_{task_id}.txt", f"Bad type: {tgt_type}")
 
-            c.execute("UPDATE radio_queue SET status = 'done' WHERE id = ?", (task_id,))
-            conn.commit()
+class RadioWorker(BaseWorker):
+    """Polls radio_queue for pending targets (ALMA, SETI), drops reports."""
 
-        conn.close()
-    except sqlite3.DatabaseError as e:
-        print(f"[Radio Worker] DB Logic error: {e}")
+    WORKER_NAME = "radio_worker"
+    POLL_INTERVAL_SEC = 15
+
+    def _on_init(self, **kwargs):
+        ensure_runtime_db(str(self.db_path), migrate=False).close()
+
+    def run_once(self) -> dict | None:
+        """Pick up pending radio_queue tasks and process them."""
+        try:
+            with self.get_db_conn() as conn:
+                c = conn.cursor()
+                c.execute(
+                    "SELECT * FROM radio_queue WHERE status = 'pending' "
+                    "ORDER BY queued_at ASC LIMIT 5"
+                )
+                tasks = c.fetchall()
+
+                if not tasks:
+                    return None
+
+                for task in tasks:
+                    task_id = task["id"]
+                    tgt = task["target_name"]
+                    tgt_type = task["target_type"].upper()
+
+                    self.log.info("Processing %s task for: %s", tgt_type, tgt)
+
+                    if tgt_type == "ALMA":
+                        query_alma(tgt, self.inbox_path)
+                    elif tgt_type == "SETI":
+                        query_seti(tgt, self.inbox_path)
+                    else:
+                        write_inbox_report(
+                            self.inbox_path,
+                            f"UnknownRadioType_{task_id}.txt",
+                            f"Bad type: {tgt_type}",
+                        )
+
+                    c.execute(
+                        "UPDATE radio_queue SET status = 'done' WHERE id = ?",
+                        (task_id,),
+                    )
+                    conn.commit()
+
+                return {"processed": len(tasks)}
+        except sqlite3.DatabaseError as e:
+            self.log.error("DB Logic error: %s", e)
+            return None
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--db", default=str(Path(__file__).resolve().parent / "manatuabon.db"))
     parser.add_argument("--inbox", default=str(Path(__file__).resolve().parent / "inbox"))
     parser.add_argument("--poll-interval", type=int, default=15)
+    parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
 
-    db_path = Path(args.db)
-    inbox_dir = Path(args.inbox)
+    worker = RadioWorker(db_path=args.db, inbox_path=args.inbox)
 
-    print(f"📡 Radio Pipeline Worker running. Polling every {args.poll_interval}s...")
-    while True:
-        if db_path.exists():
-            process_queue(db_path, inbox_dir)
-        time.sleep(args.poll_interval)
+    if args.once:
+        worker.run_once()
+    else:
+        worker.loop(interval_sec=args.poll_interval)

@@ -6,6 +6,7 @@ import os
 from datetime import datetime, timedelta
 from pathlib import Path
 from manatuabon_agent import MemoryManager
+from base_worker import BaseWorker
 
 # Configure Logging
 logging.basicConfig(
@@ -34,10 +35,14 @@ EARTH_RADIUS_FT = 20902231.0
 FT_TO_MI = 1.0 / 5280.0
 AU_TO_MI = 92955807.3
 
-class MissionWorker:
+class MissionWorker(BaseWorker):
+
+    WORKER_NAME = "mission_worker"
+    POLL_INTERVAL_SEC = 600
+
     def __init__(self):
+        super().__init__(inbox_path=INBOX_PATH)
         self.memory = MemoryManager(str(DB_PATH))
-        INBOX_PATH.mkdir(parents=True, exist_ok=True)
 
     def fetch_nasa_telemetry(self):
         """Fetch high-fidelity telemetry from NASA AROW GCS Bucket."""
@@ -232,14 +237,6 @@ class MissionWorker:
         else:
             log.warning("No mission telemetry fetched from any source this cycle.")
 
-    def loop(self, interval_sec=600):
-        log.info(f"Starting Mission Worker loop (Interval: {interval_sec}s)...")
-        while True:
-            try:
-                self.run_once()
-            except Exception as e:
-                log.error(f"Worker loop error: {e}")
-            time.sleep(interval_sec)
 
 if __name__ == "__main__":
     import argparse

@@ -42,6 +42,8 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from base_worker import BaseWorker
+
 log = logging.getLogger("manatuabon.vela_watch")
 
 # ── Configuration ──────────────────────────────────────────────────────────────
@@ -317,7 +319,7 @@ def fetch_atel_vela(timeout: int = HTTP_TIMEOUT) -> list[dict]:
 
 # ── Core Worker ────────────────────────────────────────────────────────────────
 
-class VelaGlitchWatch:
+class VelaGlitchWatch(BaseWorker):
     """
     Polls arXiv and ATel for Vela pulsar timing data, extracts glitch
     epochs, and compares against the engine prediction window.
@@ -328,6 +330,9 @@ class VelaGlitchWatch:
       MISSED     — window elapsed without confirmed glitch
     """
 
+    WORKER_NAME = "vela_watch"
+    POLL_INTERVAL_SEC = POLL_INTERVAL_SEC
+
     def __init__(
         self,
         inbox_path: Path = INBOX_PATH,
@@ -335,10 +340,10 @@ class VelaGlitchWatch:
         state_path: Path = STATE_PATH,
         dry_run:    bool = False,
     ):
-        self.inbox      = inbox_path
+        super().__init__(inbox_path=inbox_path, dry_run=dry_run)
+        self.inbox      = self.inbox_path
         self.seen_path  = seen_path
         self.state_path = state_path
-        self.dry_run    = dry_run
         self._seen      = load_json(seen_path, [])
         self._seen_set  = set(self._seen)
         self._state     = load_json(state_path, {"verdict_issued": None})

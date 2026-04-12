@@ -5,10 +5,12 @@ import sqlite3
 import logging
 import requests
 from datetime import datetime, timedelta
+from pathlib import Path
 from astroquery.heasarc import Heasarc
 from astropy.io import fits
 import numpy as np
 from db_init import ensure_runtime_db
+from base_worker import BaseWorker
 
 # Configuration
 _BASE_DIR = Path(__file__).resolve().parent
@@ -26,16 +28,16 @@ log = logging.getLogger("TransientWorker")
 
 TARGETS = ["Sgr A*", "Sgr B2", "Crab", "Cyg X-1"]  # Crab/Cyg as baselines
 
-def get_db_conn():
-    conn = sqlite3.connect(AGENT_DB)
-    conn.row_factory = sqlite3.Row
-    return conn
 
-class TransientWorker:
+class TransientWorker(BaseWorker):
+
+    WORKER_NAME = "transient_worker"
+    POLL_INTERVAL_SEC = POLL_INTERVAL
+
     def __init__(self):
+        super().__init__(db_path=AGENT_DB, inbox_path=INBOX_DIR)
         self.heasarc = Heasarc()
-        os.makedirs(INBOX_DIR, exist_ok=True)
-        conn = ensure_runtime_db(AGENT_DB, migrate=False)
+        conn = ensure_runtime_db(str(self.db_path), migrate=False)
         conn.close()
 
     def fetch_swift_bat(self, target):
@@ -130,7 +132,7 @@ class TransientWorker:
             
         # Save to DB
         if findings:
-            conn = get_db_conn()
+            conn = self.get_db_conn()
             cursor = conn.cursor()
             for f in findings:
                 cursor.execute('''
@@ -142,7 +144,7 @@ class TransientWorker:
             
             # Generate Inbox Report
             report_id = int(time.time())
-            filename = os.path.join(INBOX_DIR, f"transient_report_{report_id}.json")
+            filename = os.path.join(str(self.inbox_path), f"transient_report_{report_id}.json")
             report = {
                 "type": "high_energy_transient_report",
                 "timestamp": datetime.now().isoformat(),
@@ -150,26 +152,22 @@ class TransientWorker:
                 "findings": findings,
                 "summary": f"Detected {len(findings)} high-energy flux updates across {len(TARGETS)} targets."
             }
-            with open(filename, "w") as f_out:
+            with open(filename, "w", encoding="utf-8") as f_out:
                 json.dump(report, f_out, indent=2)
             log.info(f"Report dropped into inbox: {filename}")
         else:
             log.info("No new transient data found this cycle.")
 
-    def start(self):
-        log.info(f"Transient Worker active. Polling every {POLL_INTERVAL}s.")
-        while True:
-            try:
-                self.run_cycle()
-            except Exception as e:
-                log.error(f"Cycle failed: {e}")
-            time.sleep(POLL_INTERVAL)
+    def run_once(self) -> dict | None:
+        """BaseWorker contract: one monitoring cycle."""
+        self.run_cycle()
+        return None
+
 
 if __name__ == "__main__":
     worker = TransientWorker()
-    # If run with --once, just run once and exit
     import sys
     if "--once" in sys.argv:
-        worker.run_cycle()
+        worker.run_once()
     else:
-        worker.start()
+        worker.loop()

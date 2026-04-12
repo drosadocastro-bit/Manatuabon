@@ -31,6 +31,8 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from base_worker import BaseWorker
+
 # ── Paths ────────────────────────────────────────────────────────────────────
 
 _BASE = Path(__file__).resolve().parent
@@ -590,16 +592,16 @@ def _entities_for(sim_type: str, results: dict) -> list:
 # Worker
 # ─────────────────────────────────────────────────────────────────────────────
 
-class SimulationWorker:
+class SimulationWorker(BaseWorker):
+
+    WORKER_NAME = "simulation_worker"
+    POLL_INTERVAL_SEC = 60
+
     def __init__(self, db_path=_DB_PATH, inbox_path=_INBOX_PATH):
-        self.db_path = Path(db_path)
-        self.inbox_path = Path(inbox_path)
-        self.inbox_path.mkdir(parents=True, exist_ok=True)
+        super().__init__(db_path=db_path, inbox_path=inbox_path)
 
     def _conn(self):
-        conn = sqlite3.connect(str(self.db_path))
-        conn.row_factory = sqlite3.Row
-        return conn
+        return self.get_db_conn()
 
     # ── Queue polling ─────────────────────────────────────────────────────────
 
@@ -691,7 +693,7 @@ class SimulationWorker:
 
     # ── Output ────────────────────────────────────────────────────────────────
 
-    def drop_bundle(self, bundle: dict, task: dict) -> Path:
+    def drop_simulation_bundle(self, bundle: dict, task: dict) -> Path:
         """Write bundle to inbox/ and return the path."""
         sim_type = bundle.get("payload_type", "simulation").replace("simulation_bundle_", "")
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -742,17 +744,8 @@ class SimulationWorker:
             if result is None:
                 continue
             bundle = build_bundle(result, task)
-            path = self.drop_bundle(bundle, task)
+            path = self.drop_simulation_bundle(bundle, task)
             self.mark_complete(task, path)
-
-    def loop(self, interval_sec: int = 60):
-        log.info("Simulation worker started (poll every %ds).", interval_sec)
-        while True:
-            try:
-                self.run_once()
-            except Exception as exc:
-                log.error("Worker loop error: %s", exc, exc_info=True)
-            time.sleep(interval_sec)
 
     def run_named(self, sim_type: str, hypothesis_id: str | None = None):
         """Run a specific engine by name and drop the bundle. Used for --run."""
@@ -768,7 +761,7 @@ class SimulationWorker:
             log.error("Engine returned no result for %s", sim_type)
             return
         bundle = build_bundle(result, task)
-        path = self.drop_bundle(bundle, task)
+        path = self.drop_simulation_bundle(bundle, task)
         log.info("Manual run complete. Bundle at: %s", path)
         # Print a readable summary
         print("\n" + "=" * 72)

@@ -38,6 +38,8 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from base_worker import BaseWorker
+
 log = logging.getLogger("manatuabon.confidence_decay")
 
 # ── Configuration ──────────────────────────────────────────────────────────────
@@ -183,7 +185,7 @@ def get_decay_summary(conn: sqlite3.Connection, hypothesis_id: str) -> list[dict
 
 # ── Core Worker ────────────────────────────────────────────────────────────────
 
-class ConfidenceDecayWorker:
+class ConfidenceDecayWorker(BaseWorker):
     """
     Applies time-based confidence decay to hypotheses that are no longer
     receiving new supporting evidence.
@@ -196,6 +198,9 @@ class ConfidenceDecayWorker:
     dry_run       : if True, compute decay but don't write anything
     """
 
+    WORKER_NAME = "confidence_decay"
+    POLL_INTERVAL_SEC = POLL_INTERVAL_SEC
+
     def __init__(
         self,
         db_path: Path = DB_PATH,
@@ -203,13 +208,12 @@ class ConfidenceDecayWorker:
         grace_days: int = GRACE_DAYS,
         dry_run: bool = False,
     ):
-        self.db_path    = db_path
         self.decay_floor = decay_floor
         self.grace_days  = grace_days
-        self.dry_run     = dry_run
+        super().__init__(db_path=db_path, dry_run=dry_run)
 
     def _open(self) -> sqlite3.Connection:
-        conn = open_db(self.db_path)
+        conn = self.get_db_conn()
         ensure_decay_table(conn)
         return conn
 
@@ -284,16 +288,6 @@ class ConfidenceDecayWorker:
         else:
             log.info("No hypotheses required decay this pass.")
         return results
-
-    def loop(self, interval_sec: int = POLL_INTERVAL_SEC):
-        log.info("[decay_worker] started (interval=%ds, dry_run=%s)",
-                 interval_sec, self.dry_run)
-        while True:
-            try:
-                self.run_once()
-            except Exception as e:
-                log.error("Decay loop error: %s", e, exc_info=True)
-            time.sleep(interval_sec)
 
 
 # ── CLI ────────────────────────────────────────────────────────────────────────

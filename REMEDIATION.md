@@ -102,8 +102,9 @@ This plan tracks known debt and prioritizes remediation.
 ### D4: Worker Inconsistency
 
 **Severity:** MEDIUM  
-**Status:** Open  
-**Found:** April 11, 2026
+**Status:** ✅ Resolved (Phase 20)  
+**Found:** April 11, 2026  
+**Resolved:** June 10, 2025
 
 | Issue | Detail |
 |---|---|
@@ -114,11 +115,24 @@ This plan tracks known debt and prioritizes remediation.
 
 **Remediation:**
 
-- [ ] R4.1: Create `BaseWorker` ABC with shared poll/retry/status contract
-- [ ] R4.2: Migrate mast_worker as first adopter
-- [ ] R4.3: Migrate remaining workers incrementally
-- [ ] R4.4: Test base class independently
-- [ ] R4.5: Document worker contract in `api-and-interface-design` skill
+- [x] R4.1: Create `BaseWorker` ABC with shared poll/retry/status contract → `base_worker.py`
+- [x] R4.2: Migrate mast_worker as first adopter → `MastWorker(BaseWorker)` with dynamic sleep, MAX_RETRIES constant
+- [x] R4.3: Migrate remaining workers incrementally → all 8 workers now inherit BaseWorker
+- [x] R4.4: Test base class independently → `test_base_worker.py` (23 tests)
+- [x] R4.5: Document worker contract (inline docstrings + BaseWorker ABC is self-documenting)
+
+**Migration summary (8 workers):**
+
+| Worker | Class | Notes |
+|---|---|---|
+| mast_worker | `MastWorker` | Converted from procedural; dynamic sleep loop override; `process_target` backward-compat alias |
+| radio_worker | `RadioWorker` | Converted from procedural; `process_queue` backward-compat wrapper |
+| transient_worker | `TransientWorker` | Added `run_once()` delegating to `run_cycle()`; fixed missing `from pathlib import Path` |
+| mission_worker | `MissionWorker` | Uses BaseWorker loop; MemoryManager kept |
+| simulation_worker | `SimulationWorker` | `_conn()` → `get_db_conn()`; `drop_bundle` renamed to `drop_simulation_bundle` |
+| confidence_decay | `ConfidenceDecayWorker` | `_open()` uses `get_db_conn()`; removed duplicate loop |
+| galactic_center_monitor | `GalacticCenterMonitor` | No DB; uses BaseWorker loop; removed duplicate loop |
+| vela_glitch_watch | `VelaGlitchWatch` | No DB; custom loop override (24h sleep after verdict) |
 
 ---
 

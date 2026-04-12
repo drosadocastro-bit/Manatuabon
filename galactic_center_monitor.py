@@ -38,6 +38,8 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from base_worker import BaseWorker
+
 log = logging.getLogger("manatuabon.gc_monitor")
 
 # ── Configuration ──────────────────────────────────────────────────────────────
@@ -502,7 +504,7 @@ def process_atel_entry(entry: dict) -> dict:
 
 # ── Core Monitor ───────────────────────────────────────────────────────────────
 
-class GalacticCenterMonitor:
+class GalacticCenterMonitor(BaseWorker):
     """
     Polls arXiv, Zenodo EHT, and ATel for new Galactic Center / EHT data
     and drops structured_ingest_v1 bundles into the Manatuabon inbox.
@@ -514,15 +516,18 @@ class GalacticCenterMonitor:
     dry_run      : if True, don't write any files
     """
 
+    WORKER_NAME = "gc_monitor"
+    POLL_INTERVAL_SEC = POLL_INTERVAL_SEC
+
     def __init__(
         self,
         inbox_path: Path = INBOX_PATH,
         seen_path:  Path = SEEN_PATH,
         dry_run:    bool = False,
     ):
-        self.inbox    = inbox_path
+        super().__init__(inbox_path=inbox_path, dry_run=dry_run)
+        self.inbox    = self.inbox_path
         self.seen_path = seen_path
-        self.dry_run  = dry_run
         self._seen    = load_seen(seen_path)
 
     def _drop(self, bundle: dict, item_id: str, prefix: str) -> bool:
@@ -609,15 +614,6 @@ class GalacticCenterMonitor:
         total = sum(results.values())
         log.info("GC monitor pass complete — %d new bundle(s) dropped %s", total, results)
         return results
-
-    def loop(self, interval_sec: int = POLL_INTERVAL_SEC):
-        log.info("[gc_monitor] started (interval=%ds, dry_run=%s)", interval_sec, self.dry_run)
-        while True:
-            try:
-                self.run_once()
-            except Exception as e:
-                log.error("GC monitor loop error: %s", e, exc_info=True)
-            time.sleep(interval_sec)
 
 
 # ── CLI ────────────────────────────────────────────────────────────────────────
