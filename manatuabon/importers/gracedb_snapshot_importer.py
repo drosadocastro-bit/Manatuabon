@@ -7,26 +7,19 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from db_init import ensure_runtime_db
-from manatuabon_agent import AGENT_LOG_FILE, AgentLog, IngestAgent, MemoryManager
-from pulsar_glitch_importer import DEFAULT_DB_PATH, DEFAULT_INBOX_DIR, write_bundle
+from manatuabon.importers.base_snapshot_importer import (
+    StructuredBundleOnlyNemotron,
+    iso_timestamp,
+    sanitize_filename,
+    write_snapshot_files,
+    ingest_bundle,
+    add_common_snapshot_args,
+    run_ingest_cli,
+)
 
 
 DEFAULT_GRACEDB_SERVICE_URL = "https://gracedb.ligo.org/api/"
 GRACEDB_ACKNOWLEDGEMENT = "GraceDB data should be treated as source metadata and analyst workflow context, not autonomous truth."
-
-
-class StructuredBundleOnlyNemotron:
-    def chat_json(self, *args, **kwargs):
-        raise AssertionError("structured ingest should not call Nemotron")
-
-
-def iso_timestamp() -> str:
-    return datetime.now(timezone.utc).isoformat()
-
-
-def sanitize_filename(text: str) -> str:
-    return "".join(ch if ch.isalnum() else "_" for ch in text).strip("_") or "gracedb"
 
 
 def response_json(response):
@@ -355,28 +348,11 @@ def build_gracedb_snapshot_bundle(
 
 
 def write_gracedb_snapshot_files(snapshot: dict, bundle: dict, output_dir: Path, label: str) -> tuple[Path, Path, Path]:
-    output_dir.mkdir(parents=True, exist_ok=True)
-    safe_label = sanitize_filename(label)
-    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-
-    raw_path = output_dir / f"gracedb_snapshot_raw_{safe_label}_{stamp}.json"
-    raw_tmp = raw_path.with_suffix(raw_path.suffix + ".tmp")
-    with open(raw_tmp, "w", encoding="utf-8") as handle:
-        json.dump(snapshot, handle, indent=2, ensure_ascii=False)
-    raw_tmp.replace(raw_path)
-
-    bundle_json, bundle_md = write_bundle(bundle, output_dir, label, filename_prefix="gracedb_snapshot_bundle")
-    return raw_path, bundle_json, bundle_md
+    return write_snapshot_files(snapshot, bundle, output_dir, label, filename_prefix="gracedb_snapshot")
 
 
 def ingest_gracedb_bundle(bundle_path: Path, *, db_path: Path, agent_log_path: Path) -> dict:
-    ensure_runtime_db(db_path, migrate=False).close()
-    memory = MemoryManager(db_path)
-    agent = IngestAgent(StructuredBundleOnlyNemotron(), memory, AgentLog(agent_log_path))
-    result = agent.ingest_file(bundle_path)
-    if result is None:
-        raise RuntimeError(f"Structured ingest returned no memory for {bundle_path.name}")
-    return result
+    return ingest_bundle(bundle_path, db_path=db_path, agent_log_path=agent_log_path)
 
 
 def parse_args() -> argparse.Namespace:
@@ -391,13 +367,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--force-noauth", action="store_true", help="Skip credential lookup and use unauthenticated requests")
     parser.add_argument("--fail-if-noauth", action="store_true", help="Fail client creation if auth credentials are unavailable")
     parser.add_argument("--use-auth", default="all", choices=["all", "scitoken", "x509"], help="GraceDB client auth mode")
-    parser.add_argument("--supports-hypothesis", default=None, help="Existing hypothesis ID to link the snapshot bundle to")
-    parser.add_argument("--hypothesis-focus", default=None, help="Optional hypothesis focus label stored in bundle context")
-    parser.add_argument("--evidence-only", action="store_true", help="Write and optionally ingest the snapshot as evidence only without generating a new hypothesis")
-    parser.add_argument("--inbox", default=str(DEFAULT_INBOX_DIR), help="Output directory for raw snapshot and structured bundle files")
-    parser.add_argument("--db", default=str(DEFAULT_DB_PATH), help="SQLite runtime DB path for optional direct ingest")
-    parser.add_argument("--agent-log", default=str(AGENT_LOG_FILE), help="Agent log path used when --ingest is enabled")
-    parser.add_argument("--ingest", action="store_true", help="After writing the structured bundle, ingest it directly into the runtime DB")
+    add_common_snapshot_args(parser)
     return parser.parse_args()
 
 

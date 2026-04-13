@@ -7,10 +7,25 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from db_init import ensure_runtime_db
-from manatuabon_agent import AGENT_LOG_FILE, AgentLog, IngestAgent, MemoryManager
+from manatuabon.importers.anomaly.base_anomaly_detector import (
+    StructuredBundleOnlyNemotron,
+    iso_timestamp,
+    sanitize_filename,
+    _coerce_float,
+    write_snapshot_files,
+    ingest_bundle,
+    add_common_snapshot_args,
+    run_ingest_cli,
+    _median,
+    _percentile,
+    load_structured_bundle,
+    write_bundle,
+    DEFAULT_DB_PATH,
+    DEFAULT_INBOX_DIR,
+    AGENT_LOG_FILE,
+)
+
 from openuniverse_snapshot_importer import OPENUNIVERSE_ACKNOWLEDGEMENT
-from pulsar_glitch_importer import DEFAULT_DB_PATH, DEFAULT_INBOX_DIR, write_bundle
 
 
 BENCHMARK_AXES = [
@@ -51,15 +66,6 @@ DEFAULT_THRESHOLDS = {
     "high_priority_alert": 0.85,
     "cross_survey_alignment_floor": 0.55,
 }
-
-
-class StructuredBundleOnlyNemotron:
-    def chat_json(self, *args, **kwargs):
-        raise AssertionError("structured ingest should not call Nemotron")
-
-
-def sanitize_filename(text: str) -> str:
-    return "".join(ch if ch.isalnum() else "_" for ch in text).strip("_") or "synthetic_benchmark"
 
 
 def _normalize_list(value) -> list:
@@ -260,13 +266,7 @@ def write_anomaly_benchmark_files(profile: dict, bundle: dict, output_dir: Path,
 
 
 def ingest_anomaly_benchmark_bundle(bundle_path: Path, *, db_path: Path, agent_log_path: Path) -> dict:
-    ensure_runtime_db(db_path, migrate=False).close()
-    memory = MemoryManager(db_path)
-    agent = IngestAgent(StructuredBundleOnlyNemotron(), memory, AgentLog(agent_log_path))
-    result = agent.ingest_file(bundle_path)
-    if result is None:
-        raise RuntimeError(f"Structured ingest returned no memory for {bundle_path.name}")
-    return result
+    return ingest_bundle(bundle_path, db_path=db_path, agent_log_path=agent_log_path)
 
 
 def parse_args() -> argparse.Namespace:
@@ -274,10 +274,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--bundle", required=True, help="Path to a synthetic structured_ingest_v1 bundle, such as openuniverse_snapshot_bundle_*.json")
     parser.add_argument("--supports-hypothesis", default=None, help="Optional existing hypothesis ID to link the benchmark memory to")
     parser.add_argument("--hypothesis-focus", default=None, help="Optional context label stored in bundle metadata")
-    parser.add_argument("--inbox", default=str(DEFAULT_INBOX_DIR), help="Output directory for derived anomaly benchmark artifacts")
-    parser.add_argument("--db", default=str(DEFAULT_DB_PATH), help="SQLite runtime DB path for optional direct ingest")
-    parser.add_argument("--agent-log", default=str(AGENT_LOG_FILE), help="Agent log path used when --ingest is enabled")
-    parser.add_argument("--ingest", action="store_true", help="After writing the benchmark bundle, ingest it directly into the runtime DB")
+    add_common_snapshot_args(parser)
     return parser.parse_args()
 
 
@@ -294,14 +291,7 @@ def main() -> int:
         hypothesis_focus=args.hypothesis_focus,
     )
     raw_path, bundle_json, bundle_md = write_anomaly_benchmark_files(profile, benchmark_bundle, Path(args.inbox), label)
-    print(f"Raw anomaly profile written: {raw_path}")
-    print(f"Structured benchmark bundle written: {bundle_json}")
-    print(f"Companion report written: {bundle_md}")
-    if args.ingest:
-        ingested = ingest_anomaly_benchmark_bundle(bundle_json, db_path=Path(args.db), agent_log_path=Path(args.agent_log))
-        print(f"Ingested memory #{ingested['id']} into DB: {Path(args.db)}")
-        print(f"Ingest summary: {ingested['summary']}")
-    return 0
+    return run_ingest_cli(args, bundle_json, raw_path=raw_path, bundle_md=bundle_md, raw_label="Raw anomaly profile")
 
 
 if __name__ == "__main__":

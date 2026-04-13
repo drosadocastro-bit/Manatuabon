@@ -7,12 +7,20 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from manatuabon.importers.base_snapshot_importer import (
+    StructuredBundleOnlyNemotron,
+    iso_timestamp,
+    sanitize_filename,
+    write_snapshot_files,
+    ingest_bundle,
+    add_common_snapshot_args,
+    run_ingest_cli,
+    _coerce_float,
+)
+
 import requests
 
-from db_init import ensure_runtime_db
 from extinction_lookup import galactic_ebv
-from manatuabon_agent import AGENT_LOG_FILE, AgentLog, IngestAgent, MemoryManager
-from pulsar_glitch_importer import DEFAULT_DB_PATH, DEFAULT_INBOX_DIR, write_bundle
 
 
 PANSTARRS_MEAN_API_URL = "https://catalogs.mast.stsci.edu/api/v0.1/panstarrs/dr2/mean.json"
@@ -22,25 +30,6 @@ PANSTARRS_ACKNOWLEDGEMENT = (
     "Pan-STARRS metadata should be treated as observational catalog context with provenance, "
     "not as autonomous scientific truth without photometric-quality and survey-footprint review."
 )
-
-
-class StructuredBundleOnlyNemotron:
-    def chat_json(self, *args, **kwargs):
-        raise AssertionError("structured ingest should not call Nemotron")
-
-
-def iso_timestamp() -> str:
-    return datetime.now(timezone.utc).isoformat()
-
-
-def sanitize_filename(text: str) -> str:
-    return "".join(ch if ch.isalnum() else "_" for ch in text).strip("_") or "panstarrs"
-
-
-def _coerce_float(value):
-    if value in (None, "", "null", "None"):
-        return None
-    return float(value)
 
 
 def _coerce_int(value):
@@ -301,28 +290,11 @@ def build_panstarrs_snapshot_bundle(
 
 
 def write_panstarrs_snapshot_files(snapshot: dict, bundle: dict, output_dir: Path, label: str) -> tuple[Path, Path, Path]:
-    output_dir.mkdir(parents=True, exist_ok=True)
-    safe_label = sanitize_filename(label)
-    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-
-    raw_path = output_dir / f"panstarrs_snapshot_raw_{safe_label}_{stamp}.json"
-    raw_tmp = raw_path.with_suffix(raw_path.suffix + ".tmp")
-    with open(raw_tmp, "w", encoding="utf-8") as handle:
-        json.dump(snapshot, handle, indent=2, ensure_ascii=False)
-    raw_tmp.replace(raw_path)
-
-    bundle_json, bundle_md = write_bundle(bundle, output_dir, label, filename_prefix="panstarrs_snapshot_bundle")
-    return raw_path, bundle_json, bundle_md
+    return write_snapshot_files(snapshot, bundle, output_dir, label, filename_prefix="panstarrs_snapshot")
 
 
 def ingest_panstarrs_bundle(bundle_path: Path, *, db_path: Path, agent_log_path: Path) -> dict:
-    ensure_runtime_db(db_path, migrate=False).close()
-    memory = MemoryManager(db_path)
-    agent = IngestAgent(StructuredBundleOnlyNemotron(), memory, AgentLog(agent_log_path))
-    result = agent.ingest_file(bundle_path)
-    if result is None:
-        raise RuntimeError(f"Structured ingest returned no memory for {bundle_path.name}")
-    return result
+    return ingest_bundle(bundle_path, db_path=db_path, agent_log_path=agent_log_path)
 
 
 def parse_args() -> argparse.Namespace:
@@ -332,13 +304,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--radius-deg", type=float, default=0.05, help="Cone-search radius in degrees")
     parser.add_argument("--max-results", type=int, default=50, help="Maximum number of rows to retain")
     parser.add_argument("--min-detections", type=int, default=1, help="Minimum Pan-STARRS detection count filter")
-    parser.add_argument("--supports-hypothesis", default=None, help="Existing hypothesis ID to link the snapshot bundle to")
-    parser.add_argument("--hypothesis-focus", default=None, help="Optional hypothesis focus label stored in bundle context")
-    parser.add_argument("--evidence-only", action="store_true", help="Write the snapshot bundle as evidence only without generating a new hypothesis")
-    parser.add_argument("--inbox", default=str(DEFAULT_INBOX_DIR), help="Output directory for raw snapshot and structured bundle files")
-    parser.add_argument("--db", default=str(DEFAULT_DB_PATH), help="SQLite runtime DB path for optional direct ingest")
-    parser.add_argument("--agent-log", default=str(AGENT_LOG_FILE), help="Agent log path used when --ingest is enabled")
-    parser.add_argument("--ingest", action="store_true", help="After writing the structured bundle, ingest it directly into the runtime DB")
+    add_common_snapshot_args(parser)
     return parser.parse_args()
 
 
@@ -359,17 +325,7 @@ def main() -> int:
         allow_new_hypothesis=not args.evidence_only,
     )
     raw_path, bundle_json, bundle_md = write_panstarrs_snapshot_files(snapshot, bundle, Path(args.inbox), label)
-    print(f"Raw snapshot written: {raw_path}")
-    print(f"Structured bundle written: {bundle_json}")
-    print(f"Companion report written: {bundle_md}")
-    if args.ingest:
-        ingested = ingest_panstarrs_bundle(bundle_json, db_path=Path(args.db), agent_log_path=Path(args.agent_log))
-        print(f"Ingested memory #{ingested['id']} into DB: {Path(args.db)}")
-        print(f"Ingest summary: {ingested['summary']}")
-        generated = ingested.get("hypothesis_generated") or {}
-        if generated.get("id") and generated.get("title"):
-            print(f"Generated hypothesis: {generated['id']} - {generated['title']}")
-    return 0
+    return run_ingest_cli(args, bundle_json, raw_path=raw_path, bundle_md=bundle_md, raw_label="Raw snapshot")
 
 
 if __name__ == "__main__":

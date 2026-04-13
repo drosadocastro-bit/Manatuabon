@@ -8,99 +8,36 @@ import math
 from datetime import datetime
 from pathlib import Path
 
-from db_init import ensure_runtime_db
+from manatuabon.importers.anomaly.base_anomaly_detector import (
+    StructuredBundleOnlyNemotron,
+    iso_timestamp,
+    sanitize_filename,
+    _coerce_float,
+    write_snapshot_files,
+    ingest_bundle,
+    add_common_snapshot_args,
+    run_ingest_cli,
+    _median,
+    _percentile,
+    load_structured_bundle,
+    write_bundle,
+    DEFAULT_DB_PATH,
+    DEFAULT_INBOX_DIR,
+    AGENT_LOG_FILE,
+    angular_separation_arcsec,
+    _proper_motion_total,
+    _proper_motion_total_error,
+    _parallax_snr,
+    _extract_gaia_rows,
+)
+
 from extinction_lookup import dereddened_color
-from manatuabon_agent import AGENT_LOG_FILE, AgentLog, IngestAgent, MemoryManager
-from pulsar_glitch_importer import DEFAULT_DB_PATH, DEFAULT_INBOX_DIR, write_bundle
 
 
 GAIA_PANSTARRS_ACKNOWLEDGEMENT = (
     "Gaia x Pan-STARRS matches are review cues that combine stellar astrometry with wide-field optical photometry. "
     "Treat them as follow-up context, not physical association evidence, until color, quality flags, and foreground distance are reviewed."
 )
-
-
-class StructuredBundleOnlyNemotron:
-    def chat_json(self, *args, **kwargs):
-        raise AssertionError("structured ingest should not call Nemotron")
-
-
-def iso_timestamp() -> str:
-    return datetime.now().isoformat()
-
-
-def sanitize_filename(text: str) -> str:
-    return "".join(ch if ch.isalnum() else "_" for ch in text).strip("_") or "gaia_panstarrs"
-
-
-def angular_separation_arcsec(ra1: float, dec1: float, ra2: float, dec2: float) -> float:
-    ra1_rad, dec1_rad, ra2_rad, dec2_rad = map(math.radians, [ra1, dec1, ra2, dec2])
-    cos_sep = (
-        math.sin(dec1_rad) * math.sin(dec2_rad)
-        + math.cos(dec1_rad) * math.cos(dec2_rad) * math.cos(ra1_rad - ra2_rad)
-    )
-    cos_sep = max(-1.0, min(1.0, cos_sep))
-    return math.degrees(math.acos(cos_sep)) * 3600.0
-
-
-def _coerce_float(value):
-    if value in (None, "", "null", "None"):
-        return None
-    return float(value)
-
-
-def _median(values: list[float]) -> float | None:
-    if not values:
-        return None
-    ordered = sorted(values)
-    mid = len(ordered) // 2
-    if len(ordered) % 2:
-        return round(ordered[mid], 6)
-    return round((ordered[mid - 1] + ordered[mid]) / 2.0, 6)
-
-
-def _percentile(values: list[float], fraction: float) -> float | None:
-    if not values:
-        return None
-    ordered = sorted(values)
-    index = min(max(int(math.ceil(len(ordered) * fraction)) - 1, 0), len(ordered) - 1)
-    return round(ordered[index], 6)
-
-
-def load_structured_bundle(path: Path) -> dict:
-    with open(path, "r", encoding="utf-8") as handle:
-        bundle = json.load(handle)
-    if bundle.get("manatuabon_schema") != "structured_ingest_v1":
-        raise ValueError(f"Unsupported bundle schema in {path}")
-    return bundle
-
-
-def _extract_gaia_rows(bundle: dict) -> tuple[list[dict], dict]:
-    if bundle.get("payload_type") != "gaia_snapshot_bundle":
-        raise ValueError("Expected a gaia_snapshot_bundle input.")
-    evidence = bundle.get("structured_evidence", {}) if isinstance(bundle.get("structured_evidence"), dict) else {}
-    query = evidence.get("query", {}) if isinstance(evidence.get("query"), dict) else {}
-    stars = evidence.get("stars", []) if isinstance(evidence.get("stars"), list) else []
-    rows = []
-    for row in stars:
-        ra = _coerce_float(row.get("ra"))
-        dec = _coerce_float(row.get("dec"))
-        if ra is None or dec is None:
-            continue
-        rows.append({
-            "source_id": str(row.get("source_id") or "unknown"),
-            "ra": ra,
-            "dec": dec,
-            "parallax": _coerce_float(row.get("parallax")),
-            "parallax_error": _coerce_float(row.get("parallax_error")),
-            "pmra": _coerce_float(row.get("pmra")),
-            "pmdec": _coerce_float(row.get("pmdec")),
-            "pmra_error": _coerce_float(row.get("pmra_error")),
-            "pmdec_error": _coerce_float(row.get("pmdec_error")),
-            "phot_g_mean_mag": _coerce_float(row.get("phot_g_mean_mag")),
-            "ruwe": _coerce_float(row.get("ruwe")),
-        })
-    return rows, query
 
 
 def _extract_panstarrs_rows(bundle: dict) -> tuple[list[dict], dict]:
@@ -129,37 +66,6 @@ def _extract_panstarrs_rows(bundle: dict) -> tuple[list[dict], dict]:
             "extinction_method": row.get("extinction_method"),
         })
     return rows, query
-
-
-def _proper_motion_total(row: dict) -> float | None:
-    components = [item for item in (_coerce_float(row.get("pmra")), _coerce_float(row.get("pmdec"))) if item is not None]
-    if not components:
-        return None
-    if len(components) == 1:
-        return abs(components[0])
-    return math.sqrt(components[0] ** 2 + components[1] ** 2)
-
-
-def _proper_motion_total_error(row: dict) -> float | None:
-    """Propagate pmra_error and pmdec_error through pm_total = sqrt(pmra^2 + pmdec^2)."""
-    pmra = _coerce_float(row.get("pmra"))
-    pmdec = _coerce_float(row.get("pmdec"))
-    pmra_err = _coerce_float(row.get("pmra_error"))
-    pmdec_err = _coerce_float(row.get("pmdec_error"))
-    if pmra is None or pmdec is None or pmra_err is None or pmdec_err is None:
-        return None
-    pm_total = math.sqrt(pmra ** 2 + pmdec ** 2)
-    if pm_total < 1e-12:
-        return None
-    return math.sqrt((pmra * pmra_err) ** 2 + (pmdec * pmdec_err) ** 2) / pm_total
-
-
-def _parallax_snr(row: dict) -> float | None:
-    parallax = _coerce_float(row.get("parallax"))
-    error = _coerce_float(row.get("parallax_error"))
-    if parallax is None or error in (None, 0.0):
-        return None
-    return abs(parallax) / error
 
 
 def _color_index(row: dict, left: str, right: str) -> float | None:
@@ -425,26 +331,11 @@ def build_gaia_panstarrs_anomaly_bundle(profile: dict) -> dict:
 
 
 def write_gaia_panstarrs_anomaly_files(profile: dict, bundle: dict, output_dir: Path, label: str) -> tuple[Path, Path, Path]:
-    output_dir.mkdir(parents=True, exist_ok=True)
-    safe_label = sanitize_filename(label)
-    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    raw_path = output_dir / f"gaia_panstarrs_anomaly_profile_raw_{safe_label}_{stamp}.json"
-    raw_tmp = raw_path.with_suffix(raw_path.suffix + ".tmp")
-    with open(raw_tmp, "w", encoding="utf-8") as handle:
-        json.dump(profile, handle, indent=2, ensure_ascii=False)
-    raw_tmp.replace(raw_path)
-    bundle_json, bundle_md = write_bundle(bundle, output_dir, label, filename_prefix="gaia_panstarrs_anomaly_bundle")
-    return raw_path, bundle_json, bundle_md
+    return write_snapshot_files(profile, bundle, output_dir, label, filename_prefix="gaia_panstarrs_anomaly")
 
 
 def ingest_gaia_panstarrs_bundle(bundle_path: Path, *, db_path: Path, agent_log_path: Path) -> dict:
-    ensure_runtime_db(db_path, migrate=False).close()
-    memory = MemoryManager(db_path)
-    agent = IngestAgent(StructuredBundleOnlyNemotron(), memory, AgentLog(agent_log_path))
-    result = agent.ingest_file(bundle_path)
-    if result is None:
-        raise RuntimeError(f"Structured ingest returned no memory for {bundle_path.name}")
-    return result
+    return ingest_bundle(bundle_path, db_path=db_path, agent_log_path=agent_log_path)
 
 
 def parse_args() -> argparse.Namespace:
@@ -454,10 +345,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-sep-arcsec", type=float, default=5.0, help="Maximum angular separation used to link Gaia stars to Pan-STARRS objects")
     parser.add_argument("--pm-threshold-masyr", type=float, default=10.0, help="Proper-motion threshold used to mark review candidates")
     parser.add_argument("--min-detections", type=int, default=3, help="Minimum Pan-STARRS detection count used to mark persistent counterparts")
-    parser.add_argument("--inbox", default=str(DEFAULT_INBOX_DIR), help="Output directory for derived anomaly artifacts")
-    parser.add_argument("--db", default=str(DEFAULT_DB_PATH), help="SQLite runtime DB path for optional direct ingest")
-    parser.add_argument("--agent-log", default=str(AGENT_LOG_FILE), help="Agent log path used when --ingest is enabled")
-    parser.add_argument("--ingest", action="store_true", help="After writing the bundle, ingest it directly into the runtime DB")
+    add_common_snapshot_args(parser)
     return parser.parse_args()
 
 
@@ -474,14 +362,7 @@ def main() -> int:
     )
     bundle = build_gaia_panstarrs_anomaly_bundle(profile)
     raw_path, bundle_json, bundle_md = write_gaia_panstarrs_anomaly_files(profile, bundle, Path(args.inbox), "gaia_vs_panstarrs")
-    print(f"Raw Gaia x Pan-STARRS profile written: {raw_path}")
-    print(f"Structured anomaly bundle written: {bundle_json}")
-    print(f"Companion report written: {bundle_md}")
-    if args.ingest:
-        ingested = ingest_gaia_panstarrs_bundle(bundle_json, db_path=Path(args.db), agent_log_path=Path(args.agent_log))
-        print(f"Ingested memory #{ingested['id']} into DB: {Path(args.db)}")
-        print(f"Ingest summary: {ingested['summary']}")
-    return 0
+    return run_ingest_cli(args, bundle_json, raw_path=raw_path, bundle_md=bundle_md, raw_label="Raw anomaly profile")
 
 
 if __name__ == "__main__":

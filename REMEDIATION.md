@@ -211,7 +211,7 @@ This plan tracks known debt and prioritizes remediation.
 ### D8: Importer Duplication
 
 **Severity:** LOW  
-**Status:** Open  
+**Status:** ✅ Resolved (Phase 25)  
 **Found:** April 11, 2026
 
 | Issue | Detail |
@@ -222,9 +222,9 @@ This plan tracks known debt and prioritizes remediation.
 
 **Remediation:**
 
-- [ ] R8.1: Create `base_snapshot_importer.py` with shared parse/bundle/ingest
-- [ ] R8.2: Create `base_anomaly_detector.py` with shared cross-match/flag/score
-- [ ] R8.3: Migrate importers incrementally (one per session)
+- [x] R8.1: Create `base_snapshot_importer.py` with shared parse/bundle/ingest
+- [x] R8.2: Create `base_anomaly_detector.py` with shared cross-match/flag/score
+- [x] R8.3: Migrate all 14 importers to use base classes (~560 lines removed)
 
 ---
 
