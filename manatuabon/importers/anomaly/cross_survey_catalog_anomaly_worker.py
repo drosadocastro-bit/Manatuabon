@@ -59,24 +59,16 @@ def _extract_rows(payload) -> list[dict]:
 
 
 def load_catalog_rows(path: Path) -> list[dict]:
+    from manatuabon.core.ingestion_guard import safe_json_load, safe_jsonl_load
+
     suffix = path.suffix.lower()
     if suffix == ".csv":
         with open(path, "r", encoding="utf-8", newline="") as handle:
             return list(csv.DictReader(handle))
     if suffix == ".json":
-        with open(path, "r", encoding="utf-8") as handle:
-            return _extract_rows(json.load(handle))
+        return _extract_rows(safe_json_load(path))
     if suffix == ".jsonl":
-        rows = []
-        with open(path, "r", encoding="utf-8") as handle:
-            for line in handle:
-                text = line.strip()
-                if not text:
-                    continue
-                item = json.loads(text)
-                if isinstance(item, dict):
-                    rows.append(item)
-        return rows
+        return safe_jsonl_load(path)
     raise ValueError(f"Unsupported catalog format: {path}")
 
 

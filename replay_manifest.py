@@ -14,6 +14,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from manatuabon.core.ingestion_guard import validate_manifest_steps, validate_path
 from pulsar_glitch_importer import DEFAULT_DB_PATH, DEFAULT_INBOX_DIR
 
 
@@ -115,17 +116,24 @@ WORKER_DISPATCH = {
 }
 
 
-def load_manifest(path: Path) -> dict:
+def load_manifest(path: Path, *, allowed_bundle_dir: Path | None = None) -> dict:
     with open(path, "r", encoding="utf-8") as handle:
         manifest = json.load(handle)
     if not isinstance(manifest.get("steps"), list) or not manifest["steps"]:
         raise ValueError("Manifest must contain a non-empty 'steps' array.")
+    validate_manifest_steps(manifest)
     for index, step in enumerate(manifest["steps"]):
         worker = step.get("worker")
         if worker not in SUPPORTED_WORKERS:
             raise ValueError(f"Step {index}: unsupported worker '{worker}'. Supported: {sorted(SUPPORTED_WORKERS)}")
         if not step.get("gaia_bundle"):
             raise ValueError(f"Step {index}: missing 'gaia_bundle' path.")
+        # Zero-trust: validate all bundle paths stay inside allowed directory
+        if allowed_bundle_dir is not None:
+            for key in ("gaia_bundle", "sdss_bundle", "panstarrs_bundle", "ztf_bundle"):
+                bundle_path = step.get(key)
+                if bundle_path:
+                    validate_path(bundle_path, allowed_bundle_dir)
     return manifest
 
 

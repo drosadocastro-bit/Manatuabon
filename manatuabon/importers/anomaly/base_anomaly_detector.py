@@ -11,6 +11,8 @@ import json
 import math
 from pathlib import Path
 
+from manatuabon.core.ingestion_guard import safe_json_load, validate_path
+
 # Re-export all snapshot base utilities so anomaly workers import from one place
 from manatuabon.importers.base_snapshot_importer import (  # noqa: F401
     StructuredBundleOnlyNemotron,
@@ -54,10 +56,12 @@ def _percentile(values: list[float], fraction: float) -> float | None:
 # Bundle I/O
 # ---------------------------------------------------------------------------
 
-def load_structured_bundle(path: Path) -> dict:
-    with open(path, "r", encoding="utf-8") as handle:
-        bundle = json.load(handle)
-    if bundle.get("manatuabon_schema") != "structured_ingest_v1":
+def load_structured_bundle(path: Path, *, allowed_dir: Path | None = None) -> dict:
+    # Zero-trust: canonicalize path and enforce directory boundary
+    if allowed_dir is not None:
+        validate_path(path, allowed_dir)
+    bundle = safe_json_load(Path(path))
+    if not isinstance(bundle, dict) or bundle.get("manatuabon_schema") != "structured_ingest_v1":
         raise ValueError(f"Unsupported bundle schema in {path}")
     return bundle
 

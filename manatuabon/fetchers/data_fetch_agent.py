@@ -29,6 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from manatuabon import PROJECT_ROOT
+from manatuabon.core.ingestion_guard import validate_filename
 
 # ── Config ──────────────────────────────────────────────────────────────────
 INBOX_DIR = PROJECT_ROOT / "inbox"
@@ -41,7 +42,8 @@ def timestamp():
 
 def save_to_inbox(filename: str, data: dict):
     """Save structured JSON to inbox for WatcherAgent to pick up."""
-    path = INBOX_DIR / filename
+    safe_name = validate_filename(filename)
+    path = INBOX_DIR / safe_name
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
     print(f"  ✅ Saved → {path}")
