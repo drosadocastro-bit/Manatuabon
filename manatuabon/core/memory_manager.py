@@ -360,15 +360,17 @@ class MemoryManager:
         challenges = memory.get("challenges_hypothesis")
         if not supports and not challenges:
             supports, challenges = self._infer_memory_hypothesis_link(memory.get("summary", ""), memory.get("entities", []))
+        source_trust = memory.get("source_trust", 0.30)
         with self._get_conn() as c:
             cursor = c.execute('''
-                INSERT INTO memories (timestamp, content, concept_tags, significance, domain_tags, supports_hypothesis, challenges_hypothesis)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO memories (timestamp, content, concept_tags, significance, domain_tags, supports_hypothesis, challenges_hypothesis, source_trust)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ''', (
                 memory['timestamp'], memory.get('summary', ''),
                 json.dumps(memory.get('entities', [])), self._clamp_confidence(memory.get('confidence', memory.get('importance', 1))),
                 json.dumps(domain_tags, ensure_ascii=False),
-                supports, challenges
+                supports, challenges,
+                round(float(source_trust), 3),
             ))
             self._sync_supported_hypothesis_material(c, supports)
             c.commit()
@@ -416,6 +418,7 @@ class MemoryManager:
                 "domain_tags": json.loads(r["domain_tags"]) if r["domain_tags"] else [],
                 "confidence": self._clamp_confidence(r["significance"]),
                 "confidence_label": self._confidence_label(self._clamp_confidence(r["significance"])),
+                "source_trust": r["source_trust"] if r["source_trust"] is not None else 0.30,
                 "supports_hypothesis": r["supports_hypothesis"],
                 "challenges_hypothesis": r["challenges_hypothesis"],
             } for r in rows]
@@ -438,6 +441,7 @@ class MemoryManager:
                 "domain_tags": json.loads(r["domain_tags"]) if r["domain_tags"] else [],
                 "confidence": self._clamp_confidence(r["significance"]),
                 "confidence_label": self._confidence_label(self._clamp_confidence(r["significance"])),
+                "source_trust": r["source_trust"] if r["source_trust"] is not None else 0.30,
                 "supports_hypothesis": r["supports_hypothesis"],
                 "challenges_hypothesis": r["challenges_hypothesis"],
             } for r in rows]

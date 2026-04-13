@@ -19,6 +19,7 @@ import numpy as np
 from dotenv import load_dotenv
 
 from manatuabon import PROJECT_ROOT
+from manatuabon.governance.source_trust import compute_evidence_trust_cap
 
 load_dotenv(PROJECT_ROOT / ".env")
 
@@ -1203,10 +1204,34 @@ class HypothesisCouncil:
             reasons.append("No Tier A direct support is present yet.")
         return decision_cap, reasons
 
+    def _compute_source_trust_cap(self, hyp: dict) -> tuple[float, str]:
+        """Compute evidence-trust ceiling from linked memory source_trust (ADR-008)."""
+        source_memory_ids = hyp.get("source_memory_ids") or []
+        if not source_memory_ids:
+            return 1.0, "no source_memory_ids — trust cap not applied"
+        try:
+            memories = self.memory.get_memories_by_ids(source_memory_ids)
+        except Exception as exc:
+            log.warning("Could not fetch source memories for trust cap: %s", exc)
+            return 1.0, f"memory lookup failed: {exc}"
+        if not memories:
+            return 1.0, "source memories not found — trust cap not applied"
+        trust_scores = [m.get("source_trust", 0.30) for m in memories]
+        return compute_evidence_trust_cap(trust_scores)
+
     def _finalize_review_cycle(self, hyp: dict, skeptic_review: dict, archivist_review: dict, judge_review: dict, evidence_review: dict | None = None, quant_review: dict | None = None) -> dict:
         judge_scores = judge_review.get("scores", {})
         final_score, breakdown = ScoringEngine.compute(judge_scores)
         log.info("   Judge score: %.3f", final_score)
+
+        # ADR-008: Evidence trust capping — hypothesis confidence cannot
+        # exceed the trustworthiness of its underlying evidence.
+        evidence_trust_cap, cap_reason = self._compute_source_trust_cap(hyp)
+        if evidence_trust_cap < final_score:
+            log.info("   🔒 Evidence trust cap: %.3f → %.3f (%s)", final_score, evidence_trust_cap, cap_reason)
+            breakdown["evidence_trust_cap"] = evidence_trust_cap
+            breakdown["evidence_trust_cap_reason"] = cap_reason
+            final_score = evidence_trust_cap
 
         archivist_verdict = archivist_review.get("verdict", "unique")
         merge_target = judge_review.get("merge_target")

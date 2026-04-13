@@ -85,3 +85,56 @@ MEMORY_DOMAIN_KEYWORDS = {
     "quasars": {"quasar", "reverberation mapping", "broad-line region", "time-domain", "active galactic nucleus", "variability"},
     "cosmic_web": {"cosmic web", "filaments", "weak lensing", "large scale structure", "galaxy evolution"},
 }
+
+# ── Source trust tiers (ADR-008) ─────────────────────────────────────
+# Default trust scores by data provenance.  Higher = more trustworthy.
+# Workers and importers match on payload_type or source_catalog strings.
+
+TRUST_TIER_A = 0.90   # Peer-reviewed catalog (Gaia DR3, NANOGrav, SDSS DR17, GraceDB)
+TRUST_TIER_B = 0.75   # Institutional archive (MAST/JWST, Fermi LAT, MAXI)
+TRUST_TIER_C = 0.60   # Pre-print / unreviewed (arXiv)
+TRUST_TIER_D = 0.50   # Simulation output (Manatuabon simulation_worker)
+TRUST_TIER_E = 0.45   # Cross-match / derived (anomaly detectors, cross-correlator)
+TRUST_TIER_F = 0.30   # User-submitted / unknown provenance
+
+# Map of known source identifiers → trust tier.
+# Keys are matched case-insensitively against bundle source_catalogs and payload_type.
+SOURCE_TRUST_REGISTRY: dict[str, float] = {
+    # Tier A — peer-reviewed catalogs
+    "gaia": TRUST_TIER_A,
+    "gaia_dr3": TRUST_TIER_A,
+    "nanoGrav": TRUST_TIER_A,
+    "sdss": TRUST_TIER_A,
+    "sdss_dr17": TRUST_TIER_A,
+    "gracedb": TRUST_TIER_A,
+    "gwosc": TRUST_TIER_A,
+    "panstarrs": TRUST_TIER_A,
+    "ztf": TRUST_TIER_A,
+    # Tier B — institutional archives
+    "mast": TRUST_TIER_B,
+    "jwst": TRUST_TIER_B,
+    "fermi": TRUST_TIER_B,
+    "fermi_lat": TRUST_TIER_B,
+    "maxi": TRUST_TIER_B,
+    "swift": TRUST_TIER_B,
+    "ligo": TRUST_TIER_B,
+    "openuniverse": TRUST_TIER_B,
+    # Tier C — pre-print / unreviewed
+    "arxiv": TRUST_TIER_C,
+    # Tier D — simulation
+    "simulation": TRUST_TIER_D,
+    "simulation_worker": TRUST_TIER_D,
+    "accretion_physics": TRUST_TIER_D,
+    "pulsar_timing": TRUST_TIER_D,
+    "crustal_memory": TRUST_TIER_D,
+    # Tier E — derived / cross-match
+    "anomaly": TRUST_TIER_E,
+    "cross_correlator": TRUST_TIER_E,
+    "cross_survey": TRUST_TIER_E,
+    "gaia_panstarrs_anomaly": TRUST_TIER_E,
+    "gaia_sdss_anomaly": TRUST_TIER_E,
+    "gaia_ztf_anomaly": TRUST_TIER_E,
+}
+
+# Default when no source metadata is available
+SOURCE_TRUST_DEFAULT = TRUST_TIER_F

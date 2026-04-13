@@ -22,6 +22,8 @@ DEBOUNCE_SECONDS = 3
 
 # Re-export for backward compatibility (canonical location: schema_constants)
 from manatuabon.schema_constants import MEMORY_DOMAIN_KEYWORDS  # noqa: F401, E402
+from manatuabon.schema_constants import SOURCE_TRUST_DEFAULT  # noqa: E402
+from manatuabon.governance.source_trust import score_source_trust  # ADR-008
 
 # ─── FILENAME METADATA PARSER ────────────────────────────────────────
 def parse_filename_metadata(filepath: Path) -> dict:
@@ -644,6 +646,18 @@ Created: {metadata.get('created', 'unknown')}
                     parts.append(f"--- Relevance --- {rel}")
                 enriched_summary = "\n".join(parts)
 
+        # Compute source trust (ADR-008)
+        _source_catalogs = None
+        _payload_type = None
+        if structured_result:
+            sm = structured_result.get("structured_metadata", {})
+            _source_catalogs = sm.get("source_catalogs")
+            _payload_type = sm.get("payload_type")
+        source_trust, source_trust_reason = score_source_trust(
+            source_catalogs=_source_catalogs,
+            payload_type=_payload_type,
+        )
+
         # Build memory object
         memory_obj = {
             "timestamp": datetime.now().isoformat(),
@@ -656,6 +670,8 @@ Created: {metadata.get('created', 'unknown')}
             "importance": result.get("significance", 0.5),
             "confidence": memory_confidence,
             "confidence_reason": confidence_reason,
+            "source_trust": source_trust,
+            "source_trust_reason": source_trust_reason,
             "domain_tags": merged_domain_tags,
             "supports_hypothesis": result.get("supports_hypothesis"),
             "challenges_hypothesis": result.get("challenges_hypothesis"),
@@ -780,6 +796,8 @@ Analyze this text and respond with the JSON schema."""
             "importance": result.get("significance", 0.5),
             "confidence": memory_confidence,
             "confidence_reason": confidence_reason,
+            "source_trust": SOURCE_TRUST_DEFAULT,
+            "source_trust_reason": "manual text entry (unverified provenance)",
             "domain_tags": evidence_domains,
             "supports_hypothesis": result.get("supports_hypothesis"),
             "challenges_hypothesis": result.get("challenges_hypothesis"),
