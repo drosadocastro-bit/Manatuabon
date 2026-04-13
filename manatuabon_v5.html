@@ -1848,22 +1848,6 @@
           <div class="sgra-status" id="sgra-status">Calculating...</div>
         </div>
 
-        <!-- Mission Tracker Card (Phase 20) -->
-        <div class="sgra-card" id="mission-card" style="margin-top:16px; border-color: rgba(96, 165, 250, 0.4); background: linear-gradient(135deg, rgba(30, 58, 138, 0.15), rgba(96, 165, 250, 0.05));">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-             <h3 style="margin:0;">🚀 Artemis II: Orion Tracker</h3>
-             <div id="mission-visibility" class="status-badge" style="background:#3b82f6; color:#fff;">TRACKING</div>
-          </div>
-          <div id="mission-status" style="margin-top:12px; font-size:0.85rem; font-family:var(--mono);">
-            Initializing mission telemetry...
-          </div>
-          <div id="mission-stats" style="display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; margin-top:16px; padding-top:12px; border-top:1px solid rgba(255,255,255,0.1);">
-              <div class="data-stat" style="background:transparent; border:none; padding:0;"><div class="label" style="font-size:0.55rem;">Alt</div><div class="value" id="m-alt" style="font-size:1.1rem;">—</div></div>
-              <div class="data-stat" style="background:transparent; border:none; padding:0;"><div class="label" style="font-size:0.55rem;">Az</div><div class="value" id="m-az" style="font-size:1.1rem;">—</div></div>
-              <div class="data-stat" style="background:transparent; border:none; padding:0;"><div class="label" style="font-size:0.55rem;">Dist (AU/mi)</div><div class="value" id="m-dist" style="font-size:0.9rem; margin-top:3px;">—</div></div>
-           </div>
-           <button class="btn-primary" style="width:100%; margin-top:16px; background:linear-gradient(to right, #1e3a8a, #3b82f6); border:none; font-size:0.75rem; letter-spacing:1px;" onclick="openMissionViz()">🌌 3D ORBIT VIEW</button>
-        </div>
         <div class="sky-section-title">🪐 Planets</div>
         <div class="sky-grid" id="sky-planets"></div>
         <div class="sky-section-title">⭐ Key Objects</div>
@@ -2051,16 +2035,6 @@
   </aside>
 
   <!-- Phase 18: Council Review Modal -->
-  <div class="modal-overlay" id="mission-modal">
-    <div class="modal" style="width:900px; height:80vh; max-width:95vw; padding:0; overflow:hidden; background:#000;">
-      <div style="padding:12px 20px; display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.05);">
-        <h2 style="margin:0; font-size:1rem; color:var(--accent);">🛰️ NASA AROW - Interactive 3D Orbit</h2>
-        <button class="btn-secondary" onclick="document.getElementById('mission-modal').classList.remove('open')" style="padding:4px 12px;">Close ✕</button>
-      </div>
-      <iframe src="about:blank" id="mission-iframe" width="100%" height="calc(100% - 50px)" frameborder="0"></iframe>
-    </div>
-  </div>
-
   <div class="modal-overlay" id="council-modal">
     <div class="modal" style="width:700px; max-width:95vw;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
@@ -3948,47 +3922,6 @@ Keep answers incredibly sharp, deeply factual, format beautifully using markdown
       } catch (e) { console.warn("Transient pull failed:", e); }
     }
 
-    async function updateMissionData() {
-      try {
-        const res = await fetch(`${AGENT_BRIDGE}/api/viz/missions?name=Artemis II&limit=1`);
-        if (!res.ok) return;
-        const data = await res.json();
-        if (!data || data.length === 0) return;
-        const m = data[0];
-
-        const isUp = m.alt > 5;
-        const visEl = document.getElementById('mission-visibility');
-        visEl.innerText = isUp ? 'VISIBLE ABOVE HORIZON' : 'BELOW HORIZON';
-        visEl.style.background = isUp ? '#10b981' : '#4b5563';
-
-        document.getElementById('m-alt').innerText = m.alt > -90 ? `${m.alt.toFixed(1)}°` : 'N/A';
-        document.getElementById('m-az').innerText = m.alt > -90 ? `${m.az.toFixed(1)}°` : '—';
-        
-        // Use NASA Miles if available, fallback to JPL AU
-        if (m.dist_mi) {
-           document.getElementById('m-dist').innerText = `${Math.round(m.dist_mi).toLocaleString()} mi`;
-        } else {
-           document.getElementById('m-dist').innerText = m.dist_au.toFixed(6);
-        }
-
-        const statusHtml = `
-          <div style="color:var(--text-secondary);">Position: <span style="color:var(--text-primary);">RA ${m.ra.toFixed(2)}h / Dec ${m.dec.toFixed(2)}°</span></div>
-          <div style="color:var(--text-secondary); margin-top:4px;">Velocity: <span style="color:var(--text-primary);">${m.vel_mph ? Math.round(m.vel_mph).toLocaleString() + ' mph' : m.vel_km_s.toFixed(2) + ' km/s'}</span></div>
-        `;
-        document.getElementById('mission-status').innerHTML = statusHtml;
-
-      } catch (e) { console.warn("Mission telemetry fetch failed:", e); }
-    }
-
-    window.openMissionViz = function() {
-       const modal = document.getElementById('mission-modal');
-       const iframe = document.getElementById('mission-iframe');
-       modal.classList.add('open');
-       if (iframe.src === 'about:blank') {
-          iframe.src = 'https://www.nasa.gov/missions/artemis-ii/arow/';
-       }
-    }
-
     function renderTables() {
       // LIGO Table
       document.getElementById('ligo-stats').innerHTML = `
@@ -4815,10 +4748,6 @@ Keep answers incredibly sharp, deeply factual, format beautifully using markdown
       // High-Energy Polling (Phase 19)
       updateTransientData();
       setInterval(updateTransientData, 60000); // Every 60s
-
-      // Mission Tracker Polling (Phase 20)
-      updateMissionData();
-      setInterval(updateMissionData, 60000); 
 
       fetchCouncilDecisionHistory();
       fetchCanonicalHypotheses();

@@ -34,30 +34,27 @@ Start-Process -FilePath $PythonExe -ArgumentList "-m http.server 8766" -Wait:$fa
 Write-Host "[7/14] Starting High-Energy Transient Worker (Swift/MAXI)..." -ForegroundColor Green
 Start-Process -FilePath $PythonExe -ArgumentList "transient_worker.py" -Wait:$false
 
-Write-Host "[8/14] Starting Artemis II Mission Tracker..." -ForegroundColor Green
-Start-Process -FilePath $PythonExe -ArgumentList "mission_worker.py" -Wait:$false
-
-Write-Host "[9/14] Starting MCP Server (stdio + SSE port 8808)..." -ForegroundColor Yellow
+Write-Host "[8/13] Starting MCP Server (stdio + SSE port 8808)..." -ForegroundColor Yellow
 Start-Process -FilePath $PythonExe -ArgumentList "mcp_server.py --sse 8808" -Wait:$false
 Write-Host "       MCP tools: search_memories, list_hypotheses, observatory_stats, ..." -ForegroundColor DarkYellow
 
-Write-Host "[10/14] Starting Simulation Worker (orbital, accretion, pulsar, Bayesian)..." -ForegroundColor Cyan
+Write-Host "[9/13] Starting Simulation Worker (orbital, accretion, pulsar, Bayesian)..." -ForegroundColor Cyan
 Start-Process -FilePath $PythonExe -ArgumentList "simulation_worker.py --interval 60" -Wait:$false
 Write-Host "        Engines: orbital_confinement · accretion_physics · pulsar_glitch_stress · bayesian_update" -ForegroundColor DarkCyan
 
-Write-Host "[11/14] Starting Hypothesis Revision Loop..." -ForegroundColor Cyan
+Write-Host "[10/13] Starting Hypothesis Revision Loop..." -ForegroundColor Cyan
 Start-Process -FilePath $PythonExe -ArgumentList "hypothesis_revision_loop.py --interval 120" -Wait:$false
 Write-Host "        Re-submits needs_revision hypotheses to council after new evidence is gathered" -ForegroundColor DarkCyan
 
-Write-Host "[12/14] Starting Confidence Decay Worker..." -ForegroundColor Cyan
+Write-Host "[11/13] Starting Confidence Decay Worker..." -ForegroundColor Cyan
 Start-Process -FilePath $PythonExe -ArgumentList "confidence_decay.py --interval 86400" -Wait:$false
 Write-Host "        Applies 3%/30d confidence decay to hypotheses with no recent evidence" -ForegroundColor DarkCyan
 
-Write-Host "[13/14] Starting Galactic Center Monitor + EHT Ingest..." -ForegroundColor Cyan
+Write-Host "[12/13] Starting Galactic Center Monitor + EHT Ingest..." -ForegroundColor Cyan
 Start-Process -FilePath $PythonExe -ArgumentList "galactic_center_monitor.py --interval 3600" -Wait:$false
 Write-Host "        Polls arXiv, Zenodo EHT, ATel every hour - auto-ingests GC/EHT evidence" -ForegroundColor DarkCyan
 
-Write-Host "[14/14] Starting Vela Pulsar Glitch Watch..." -ForegroundColor Cyan
+Write-Host "[13/13] Starting Vela Pulsar Glitch Watch..." -ForegroundColor Cyan
 Start-Process -FilePath $PythonExe -ArgumentList "vela_glitch_watch.py --interval 3600" -Wait:$false
 Write-Host "        Monitors arXiv/ATel for Vela glitch reports - validates pulsar engine prediction" -ForegroundColor DarkCyan
 

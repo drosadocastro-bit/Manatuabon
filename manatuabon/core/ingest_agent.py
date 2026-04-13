@@ -20,17 +20,8 @@ log = logging.getLogger("manatuabon")
 SUPPORTED_EXTENSIONS = {".png", ".jpg", ".jpeg", ".txt", ".json", ".csv"}
 DEBOUNCE_SECONDS = 3
 
-MEMORY_DOMAIN_KEYWORDS = {
-    "sgra": {"sgr a*", "sgr a", "sgra", "galactic center", "riaf", "bondi", "s-stars"},
-    "pulsars": {"pulsar", "magnetar", "crab", "vela", "spin-down", "wind nebula"},
-    "cosmology": {"cosmology", "inflation", "cmb", "dark flow", "laniakea", "great attractor", "bulk flows"},
-    "black_holes": {"black hole", "event horizon", "hawking", "information paradox", "wormhole"},
-    "consciousness": {"consciousness", "observer", "wheeler", "anthropic", "participatory"},
-    "seti": {"seti", "fermi paradox", "wow signal", "civilization", "silence"},
-    "exoplanets": {"exoplanet", "biosignature", "atmosphere", "transmission spectra", "habitability", "disequilibrium"},
-    "quasars": {"quasar", "reverberation mapping", "broad-line region", "time-domain", "active galactic nucleus", "variability"},
-    "cosmic_web": {"cosmic web", "filaments", "weak lensing", "large scale structure", "galaxy evolution"},
-}
+# Re-export for backward compatibility (canonical location: schema_constants)
+from manatuabon.schema_constants import MEMORY_DOMAIN_KEYWORDS  # noqa: F401, E402
 
 # ─── FILENAME METADATA PARSER ────────────────────────────────────────
 def parse_filename_metadata(filepath: Path) -> dict:

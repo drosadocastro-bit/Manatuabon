@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from db_init import ensure_runtime_db
+from manatuabon.schema_constants import MEMORY_DOMAIN_KEYWORDS
 
 log = logging.getLogger("manatuabon")
 

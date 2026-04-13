@@ -71,3 +71,17 @@ MLP_REJECTED = "rejected"
 MEMORY_LINK_PROPOSAL_STATUSES = frozenset({
     MLP_PENDING, MLP_SUPERSEDED, MLP_APPROVED, MLP_REJECTED,
 })
+
+# ── Memory domain keywords (used by MemoryManager + IngestAgent) ─────
+
+MEMORY_DOMAIN_KEYWORDS = {
+    "sgra": {"sgr a*", "sgr a", "sgra", "galactic center", "riaf", "bondi", "s-stars"},
+    "pulsars": {"pulsar", "magnetar", "crab", "vela", "spin-down", "wind nebula"},
+    "cosmology": {"cosmology", "inflation", "cmb", "dark flow", "laniakea", "great attractor", "bulk flows"},
+    "black_holes": {"black hole", "event horizon", "hawking", "information paradox", "wormhole"},
+    "consciousness": {"consciousness", "observer", "wheeler", "anthropic", "participatory"},
+    "seti": {"seti", "fermi paradox", "wow signal", "civilization", "silence"},
+    "exoplanets": {"exoplanet", "biosignature", "atmosphere", "transmission spectra", "habitability", "disequilibrium"},
+    "quasars": {"quasar", "reverberation mapping", "broad-line region", "time-domain", "active galactic nucleus", "variability"},
+    "cosmic_web": {"cosmic web", "filaments", "weak lensing", "large scale structure", "galaxy evolution"},
+}
