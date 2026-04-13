@@ -1,15 +1,10 @@
+from conftest import FakeAgentLog, FakeMemory, StubAgent
 from hypothesis_council import EvidenceReviewerAgent, HypothesisCouncil, HypothesisNormalizer, QuantReviewerAgent
 
 
-class StubAgent:
-    def __init__(self, payload):
-        self.payload = payload
-
-    def review(self, *args, **kwargs):
-        return dict(self.payload)
-
-
 class RecordingReflectionAgent:
+    """Local variant: verdict depends on the decision (held→hold, else→revise)."""
+
     def __init__(self):
         self.calls = 0
 
@@ -31,37 +26,6 @@ class RecordingReflectionAgent:
             "concrete_revisions": [],
             "evidence_requests": [],
         }
-
-
-class FakeMemory:
-    def __init__(self):
-        self.reviews = []
-        self.decisions = []
-        self.added = []
-        self.memories_by_id = {}
-
-    def add_auto_hypothesis(self, hyp):
-        self.added.append(hyp["id"])
-
-    def save_review(self, hypothesis_id, agent_name, review):
-        self.reviews.append((hypothesis_id, agent_name, review))
-
-    def save_decision(self, hypothesis_id, decision, score, breakdown, reasoning, merged_with=None):
-        self.decisions.append((hypothesis_id, decision, score, breakdown, reasoning, merged_with))
-
-    def get_hypothesis_titles_and_bodies(self):
-        return []
-
-    def get_memories_by_ids(self, memory_ids):
-        return [self.memories_by_id[memory_id] for memory_id in memory_ids if memory_id in self.memories_by_id]
-
-
-class FakeAgentLog:
-    def __init__(self):
-        self.events = []
-
-    def add(self, event_type, message):
-        self.events.append((event_type, message))
 
 
 def build_council(judge_payload):

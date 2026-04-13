@@ -1,7 +1,7 @@
 # Manatuabon — AI Debt Remediation Plan
 
 **Status:** Active  
-**Date:** April 11, 2026  
+**Date:** April 14, 2026  
 **Owner:** Danny + Copilot  
 **Review Cadence:** Monthly sweep
 
@@ -26,25 +26,25 @@ This plan tracks known debt and prioritizes remediation.
 ### D1: Test Architecture Debt
 
 **Severity:** HIGH  
-**Status:** Partially Remediated (R1.1 complete)  
+**Status:** Partially Remediated (R1.1, R1.2, R1.3, R1.4 complete)  
 **Found:** April 11, 2026
 
 | Issue | Detail |
 |---|---|
 | ~~11 of 36 test files use script-style `check()`~~ | **Fixed** — all 7 script-style files converted to `def test_*()` |
-| No shared test fixtures | Database setup duplicated across 22+ test files |
+| No shared test fixtures | **Fixed** — `conftest.py` expanded with 8 shared fixtures/classes; 8 test files refactored |
 | ~~No integration tests~~ | **Fixed** — `test_integration_ingest_council.py` covers full flow (11 tests) |
-| Encoding bugs on Windows | `open()` without `encoding="utf-8"` mostly fixed |
+| Encoding bugs on Windows | **Fixed** — AST audit of all `.py` files; `agent_worker.py` and `mission_worker.py` corrected |
 
 **Remediation:**
 
 - [x] R1.1: Convert all `check()` scripts to `def test_*()` — 7 files, 162 tests (Phase 19)
-- [ ] R1.2: Create `tests/conftest.py` with `tmp_db`, `mock_memory` fixtures
+- [x] R1.2: Create `tests/conftest.py` with `tmp_db`, `mock_memory` fixtures (Phase 33 — 8 fixtures/classes, 8 test files deduped)
 - [x] R1.3: Add one integration test: ingest bundle → council review → decision (Phase 32 — 11 tests)
-- [ ] R1.4: Audit all `open()` calls for explicit `encoding="utf-8"`
+- [x] R1.4: Audit all `open()` calls for explicit `encoding="utf-8"` (Phase 33 — 2 fixes: agent_worker.py, mission_worker.py)
 - [ ] R1.5: Add pytest to pre-commit hook
 
-**Verification:** `python -m pytest -v` — 275 passed, 0 failed (1 pre-existing external API issue in test_sql_agent).
+**Verification:** `python -m pytest -v` — 488 passed, 0 failed (1 pre-existing external API issue in test_sql_agent).
 
 ---
 

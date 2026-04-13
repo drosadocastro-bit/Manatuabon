@@ -1,15 +1,10 @@
+from conftest import FakeAgentLog, FakeMemory, StubAgent
 from hypothesis_council import HypothesisCouncil, HypothesisNormalizer
 
 
-class StubAgent:
-    def __init__(self, payload):
-        self.payload = payload
-
-    def review(self, *args, **kwargs):
-        return dict(self.payload)
-
-
 class RecordingReflectionAgent:
+    """Local variant: verdict switches on decision (needs_revision→revise, else→hold)."""
+
     def __init__(self):
         self.calls = 0
 
@@ -31,33 +26,6 @@ class RecordingReflectionAgent:
             "concrete_revisions": ["Add one stronger observable prediction."],
             "evidence_requests": ["Cite at least one supporting memory or observation."],
         }
-
-
-class FakeMemory:
-    def __init__(self):
-        self.reviews = []
-        self.decisions = []
-        self.added = []
-
-    def add_auto_hypothesis(self, hyp):
-        self.added.append(hyp["id"])
-
-    def save_review(self, hypothesis_id, agent_name, review):
-        self.reviews.append((hypothesis_id, agent_name, review))
-
-    def save_decision(self, hypothesis_id, decision, score, breakdown, reasoning, merged_with=None):
-        self.decisions.append((hypothesis_id, decision, score, breakdown, reasoning, merged_with))
-
-    def get_hypothesis_titles_and_bodies(self):
-        return []
-
-
-class FakeAgentLog:
-    def __init__(self):
-        self.events = []
-
-    def add(self, event_type, message):
-        self.events.append((event_type, message))
 
 
 def build_council(judge_payload):

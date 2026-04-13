@@ -2,23 +2,11 @@ import json
 import tempfile
 from pathlib import Path
 
+from conftest import FakeAgentLog, GuardNemotron
 from db_init import ensure_runtime_db
 from manatuabon_agent import IngestAgent, MemoryManager
 from pulsar_glitch_importer import ensure_canonical_hypothesis, resolve_canonical_rule, write_bundle
 from pulsar_recovery_paper_importer import VELA_RECOVERY_PAPER_2506_02100V1, build_recovery_paper_bundle
-
-
-class GuardNemotron:
-    def chat_json(self, *args, **kwargs):
-        raise AssertionError("structured ingest should not call Nemotron")
-
-
-class FakeAgentLog:
-    def __init__(self):
-        self.events = []
-
-    def add(self, action, details="", extra=None):
-        self.events.append((action, details, extra or {}))
 
 
 def test_build_recovery_paper_bundle_contains_time_domain_measurements():

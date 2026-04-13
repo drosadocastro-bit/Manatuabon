@@ -197,8 +197,8 @@ class MissionWorker(BaseWorker):
             "data": record
         }
         filename = f"mission_report_{int(time.time())}.json"
-        with open(INBOX_PATH / filename, "w") as f:
-            json.dump(report, f, indent=4)
+        with open(INBOX_PATH / filename, "w", encoding="utf-8") as f:
+            json.dump(report, f, indent=4, ensure_ascii=False)
         log.info(f"Report dropped: {filename}")
 
     def run_once(self):

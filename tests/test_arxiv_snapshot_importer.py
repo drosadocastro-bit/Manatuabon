@@ -1,6 +1,7 @@
 import tempfile
 from pathlib import Path
 
+from conftest import FakeAgentLog, GuardNemotron
 from manatuabon_agent import IngestAgent, MemoryManager
 from db_init import ensure_runtime_db
 from arxiv_snapshot_importer import (
@@ -51,16 +52,6 @@ SAMPLE_ARXIV_ATOM = """<?xml version="1.0" encoding="utf-8"?>
   </entry>
 </feed>
 """
-
-
-class GuardNemotron:
-    def chat_json(self, *args, **kwargs):
-        raise AssertionError("structured ingest should not call Nemotron")
-
-
-class FakeAgentLog:
-    def add(self, action, details="", extra=None):
-        pass
 
 
 def test_parse_arxiv_atom_extracts_entries():

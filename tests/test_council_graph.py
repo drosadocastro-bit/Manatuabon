@@ -1,13 +1,7 @@
 from council_graph import CouncilGraphRunner, EvidenceRequestClosureGraphRunner, HeldReReviewGraphRunner
 from hypothesis_council import EvidenceReviewerAgent, HypothesisCouncil, HypothesisNormalizer, QuantReviewerAgent
 
-
-class StubAgent:
-    def __init__(self, payload):
-        self.payload = payload
-
-    def review(self, *args, **kwargs):
-        return dict(self.payload)
+from conftest import FakeAgentLog, StubAgent
 
 
 class RecordingReflectionAgent:
@@ -103,14 +97,6 @@ class FakeMemory:
             if item["hypothesis_id"] == hypothesis_id:
                 return {"decision": "held", "final_score": 0.4, "merged_with": None, "timestamp": item.get("timestamp")}
         return None
-
-
-class FakeAgentLog:
-    def __init__(self):
-        self.events = []
-
-    def add(self, event_type, message):
-        self.events.append((event_type, message))
 
 
 def build_council(judge_payload, archivist_payload=None):

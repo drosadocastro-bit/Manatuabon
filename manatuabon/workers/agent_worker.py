@@ -40,7 +40,7 @@ def run_worker():
                 out_path = RENDERS_DIR / filename
                 
                 # Create a dummy file
-                with open(out_path, "w") as f:
+                with open(out_path, "w", encoding="utf-8") as f:
                     f.write(f"Mock render data for task {task['id']}\nRecommendation: {task.get('recommendation')}")
                     
                 print(f"    [Worker] Saved render to {out_path.name}")

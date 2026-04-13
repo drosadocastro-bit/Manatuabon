@@ -1,6 +1,7 @@
 import tempfile
 from pathlib import Path
 
+from conftest import FakeAgentLog, GuardNemotron
 from db_init import ensure_runtime_db
 from manatuabon_agent import IngestAgent, MemoryManager
 from gracedb_snapshot_importer import (
@@ -58,16 +59,6 @@ class FakeGraceDb:
             {"superevent_id": "S190101a", "preferred_event": "G123456", "category": "production"},
             {"superevent_id": "S190102b", "preferred_event": "G123457", "category": "test"},
         ][:max_results])
-
-
-class GuardNemotron:
-    def chat_json(self, *args, **kwargs):
-        raise AssertionError("structured ingest should not call Nemotron")
-
-
-class FakeAgentLog:
-    def add(self, action, details="", extra=None):
-        pass
 
 
 def test_collect_superevent_snapshot_captures_related_metadata():
