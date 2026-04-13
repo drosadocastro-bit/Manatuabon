@@ -39,6 +39,7 @@ def build_council():
         "merge_target": None,
     })
     council.reflection = RecordingReflectionAgent()
+    council.embedder = None
     return council
 
 

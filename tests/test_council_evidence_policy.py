@@ -53,6 +53,7 @@ def build_council(judge_payload):
     council.quant_reviewer = QuantReviewerAgent()
     council.judge = StubAgent(judge_payload)
     council.reflection = RecordingReflectionAgent()
+    council.embedder = None
     return council
 
 
@@ -166,6 +167,7 @@ def test_source_memory_hydrates_evidence_for_review():
         "domain_tags": ["exoplanets"],
         "confidence": 0.9,
         "confidence_label": "high",
+        "source_trust": 0.95,
         "supports_hypothesis": None,
         "challenges_hypothesis": None,
     }

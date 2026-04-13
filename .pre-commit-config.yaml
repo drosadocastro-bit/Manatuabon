@@ -1,0 +1,16 @@
+# Pre-commit hooks for Manatuabon
+# Install: pip install pre-commit && pre-commit install
+# Manual run: pre-commit run --all-files
+
+repos:
+  - repo: local
+    hooks:
+      - id: pytest-regressions
+        name: pytest deterministic regressions
+        entry: python -m pytest tests/ --tb=short -q
+               --ignore=tests/test_anthropic.py
+               --ignore=tests/test_sql_agent.py
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]

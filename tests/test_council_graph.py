@@ -126,6 +126,7 @@ def build_council(judge_payload, archivist_payload=None):
     council.quant_reviewer = QuantReviewerAgent()
     council.judge = StubAgent(judge_payload)
     council.reflection = RecordingReflectionAgent()
+    council.embedder = None
     council._load_existing_hypothesis = lambda hypothesis_id: council.memory.hypothesis_rows.get(hypothesis_id)
     return council
 

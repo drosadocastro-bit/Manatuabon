@@ -1,7 +1,7 @@
 # Manatuabon — AI Debt Tracker (Live)
 
 **Status:** Active  
-**Updated:** April 14, 2026 (Phase 33)  
+**Updated:** April 13, 2026 (Phase 34)  
 **Purpose:** Continuous tracking of emerging AI debt during development
 
 ---
@@ -11,8 +11,7 @@
 | ID | Area | Description | Severity | Detected In | Action | Status |
 |----|------|------------|----------|-------------|--------|--------|
 
-| D1.5 | Tests | No pre-commit hook for pytest | LOW | Phase 19 | Add `.pre-commit-config.yaml` | OPEN |
-| D5.2 | Architecture | Root-level `.py` file size not audited post-split | LOW | Phase 24 | Verify no file exceeds 500 lines | OPEN |
+(No open debt items.)
 
 ---
 
@@ -32,6 +31,8 @@
 | D9 | MCP | MCP server is read-only — no write tools | Phase 32 | 4 write tools: review_link_proposal, review_evidence_request, override_hypothesis_decision, submit_evidence |
 | D1.2 | Tests | No shared test fixtures (`conftest.py` is path-setup only) | Phase 33 | Expanded `conftest.py` with 8 fixtures/classes; refactored 8 test files to use shared doubles |
 | D1.4 | Tests | `open()` calls without `encoding="utf-8"` on Windows | Phase 33 | AST audit of all `.py` files; fixed `agent_worker.py` and `mission_worker.py` |
+| D1.5 | Tests | No pre-commit hook for pytest | Phase 34 | `.pre-commit-config.yaml` + pre-commit installed; CI workflow migrated to pytest |
+| D5.2 | Architecture | Root-level `.py` file size not audited post-split | Phase 34 | Trimmed 5 bloated root wrappers (3,936 → 50 lines); CI regression workflow modernized |
 
 ---
 

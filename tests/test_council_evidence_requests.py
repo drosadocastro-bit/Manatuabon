@@ -43,6 +43,7 @@ def build_council(material_evidence=None, reflection_requests=None, judge_payloa
         "merge_target": None,
     })
     council.reflection = RecordingReflectionAgent(evidence_requests=reflection_requests or ["Cite a directly relevant observing record."])
+    council.embedder = None
     return council
 
 

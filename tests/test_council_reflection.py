@@ -51,6 +51,7 @@ def build_council(judge_payload):
     })
     council.judge = StubAgent(judge_payload)
     council.reflection = RecordingReflectionAgent()
+    council.embedder = None
     return council
 
 

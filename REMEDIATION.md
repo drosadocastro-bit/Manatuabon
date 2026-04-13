@@ -26,7 +26,7 @@ This plan tracks known debt and prioritizes remediation.
 ### D1: Test Architecture Debt
 
 **Severity:** HIGH  
-**Status:** Partially Remediated (R1.1, R1.2, R1.3, R1.4 complete)  
+**Status:** ✅ Fully Remediated (R1.1–R1.5 complete)  
 **Found:** April 11, 2026
 
 | Issue | Detail |
@@ -42,9 +42,9 @@ This plan tracks known debt and prioritizes remediation.
 - [x] R1.2: Create `tests/conftest.py` with `tmp_db`, `mock_memory` fixtures (Phase 33 — 8 fixtures/classes, 8 test files deduped)
 - [x] R1.3: Add one integration test: ingest bundle → council review → decision (Phase 32 — 11 tests)
 - [x] R1.4: Audit all `open()` calls for explicit `encoding="utf-8"` (Phase 33 — 2 fixes: agent_worker.py, mission_worker.py)
-- [ ] R1.5: Add pytest to pre-commit hook
+- [x] R1.5: Add pytest to pre-commit hook (Phase 34 — `.pre-commit-config.yaml` + CI migrated to pytest)
 
-**Verification:** `python -m pytest -v` — 488 passed, 0 failed (1 pre-existing external API issue in test_sql_agent).
+**Verification:** `python -m pytest -v` — 487 passed, 0 failed (2 skipped: test_sql_agent, test_anthropic — external APIs).
 
 ---
 
@@ -161,7 +161,7 @@ This plan tracks known debt and prioritizes remediation.
 - [x] R5.1e: M5 — Fetchers + importers extracted (3 fetchers → `manatuabon/fetchers/`, 13 importers → `manatuabon/importers/`, 5 anomaly workers → `manatuabon/importers/anomaly/`)
 - [x] R5.1f: M6 — Bridge + DB + MCP + Graph extracted (`manatuabon/bridge/`, `manatuabon/db/`, `manatuabon/mcp/`, + council_graph/graph_state → `manatuabon/governance/`, agent_worker → `manatuabon/workers/`)
 - [x] R5.1g: M7 — Test consolidation → `tests/` (39 test files, conftest.py, 6 path-dependent files fixed)
-- [ ] R5.2: No root-level .py file exceeds 500 lines after split
+- [x] R5.2: No root-level .py file exceeds 500 lines after split (Phase 34 — 5 bloated wrappers trimmed: hypothesis_council 1469→16, evidence_hunter 703→4, galactic_center_monitor 673→10, vela_glitch_watch 561→10, hypothesis_revision_loop 530→10)
 - [x] R5.3: Backward-compatible re-export wrappers during migration
 
 ---
