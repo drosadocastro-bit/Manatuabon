@@ -20,6 +20,7 @@ from dotenv import load_dotenv
 
 from manatuabon import PROJECT_ROOT
 from manatuabon.governance.source_trust import compute_evidence_trust_cap
+from manatuabon.governance.contamination import detect_contamination
 
 load_dotenv(PROJECT_ROOT / ".env")
 
@@ -1204,6 +1205,20 @@ class HypothesisCouncil:
             reasons.append("No Tier A direct support is present yet.")
         return decision_cap, reasons
 
+    def _compute_contamination_penalty(self, hyp: dict) -> dict:
+        """Detect evidence contamination patterns (ADR-009)."""
+        source_memory_ids = hyp.get("source_memory_ids") or []
+        if not source_memory_ids:
+            return {"flags": [], "total_penalty": 0.0, "memory_count": 0}
+        try:
+            memories = self.memory.get_memories_by_ids(source_memory_ids)
+        except Exception as exc:
+            log.warning("Could not fetch source memories for contamination check: %s", exc)
+            return {"flags": [], "total_penalty": 0.0, "memory_count": 0}
+        if not memories:
+            return {"flags": [], "total_penalty": 0.0, "memory_count": 0}
+        return detect_contamination(hyp, memories, embedder=self.embedder)
+
     def _compute_source_trust_cap(self, hyp: dict) -> tuple[float, str]:
         """Compute evidence-trust ceiling from linked memory source_trust (ADR-008)."""
         source_memory_ids = hyp.get("source_memory_ids") or []
@@ -1223,6 +1238,16 @@ class HypothesisCouncil:
         judge_scores = judge_review.get("scores", {})
         final_score, breakdown = ScoringEngine.compute(judge_scores)
         log.info("   Judge score: %.3f", final_score)
+
+        # ADR-009: Contamination penalty — penalize structural evidence
+        # quality problems before applying the trust cap.
+        contamination = self._compute_contamination_penalty(hyp)
+        if contamination["total_penalty"] > 0:
+            penalty = contamination["total_penalty"]
+            log.info("   ⚠️ Contamination penalty: -%.3f (%d flags)", penalty, len(contamination["flags"]))
+            breakdown["contamination_penalty"] = penalty
+            breakdown["contamination_flags"] = contamination["flags"]
+            final_score = max(0.0, final_score - penalty)
 
         # ADR-008: Evidence trust capping — hypothesis confidence cannot
         # exceed the trustworthiness of its underlying evidence.
