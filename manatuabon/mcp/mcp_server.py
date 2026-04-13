@@ -39,6 +39,13 @@ def _conn():
     return conn
 
 
+def _rw_conn():
+    """Open a read-write SQLite connection with Row factory."""
+    conn = sqlite3.connect(str(_DB_PATH))
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
 def _rows_to_dicts(rows):
     return [dict(r) for r in rows]
 
@@ -548,6 +555,222 @@ def observatory_stats() -> str:
         "pending_link_proposals": pending_proposals,
         "pending_evidence_requests": pending_evidence,
     })
+
+
+# ── Write Tools ───────────────────────────────────────────────────────────
+
+@mcp.tool()
+def review_link_proposal(
+    proposal_id: int,
+    decision: str,
+    reviewer_note: str = "",
+) -> str:
+    """Approve or reject a memory-hypothesis link proposal.
+
+    - proposal_id: ID of the proposal (from list_memory_link_proposals)
+    - decision: 'approved' or 'rejected'
+    - reviewer_note: optional human-readable reason for the decision
+
+    This is a WRITE operation — it updates the proposal status and, if
+    approved, creates the memory-hypothesis link in the database.
+    """
+    if decision not in ("approved", "rejected"):
+        return json.dumps({"error": "decision must be 'approved' or 'rejected'"})
+    if proposal_id < 1:
+        return json.dumps({"error": "proposal_id must be a positive integer"})
+
+    now = datetime.now().isoformat()
+    with _rw_conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM memory_link_proposals WHERE id=?", (proposal_id,)
+        ).fetchone()
+        if not row:
+            return json.dumps({"error": f"Proposal #{proposal_id} not found"})
+
+        d = dict(row)
+        if d["status"] != "pending":
+            return json.dumps({
+                "error": f"Proposal #{proposal_id} already reviewed (status={d['status']})"
+            })
+
+        conn.execute(
+            "UPDATE memory_link_proposals SET status=?, reviewer_note=?, reviewed_at=? WHERE id=?",
+            (decision, reviewer_note, now, proposal_id),
+        )
+
+        result = {
+            "proposal_id": proposal_id,
+            "decision": decision,
+            "memory_id": d["memory_id"],
+            "hypothesis_id": d["hypothesis_id"],
+            "relation": d["relation"],
+        }
+
+        if decision == "approved":
+            relation = d["relation"]
+            mem_id = d["memory_id"]
+            hyp_id = d["hypothesis_id"]
+            col = "supports_hypothesis" if relation == "support" else "challenges_hypothesis"
+            conn.execute(
+                f"UPDATE memories SET {col}=? WHERE id=? AND ({col} IS NULL OR {col}='')",
+                (hyp_id, mem_id),
+            )
+            result["link_created"] = True
+
+        conn.commit()
+
+    return json.dumps(result, default=str)
+
+
+@mcp.tool()
+def review_evidence_request(
+    request_id: int,
+    decision: str,
+    resolution_note: str = "",
+) -> str:
+    """Complete or dismiss an evidence request.
+
+    - request_id: ID of the evidence request (from list_evidence_requests)
+    - decision: 'completed' or 'dismissed'
+    - resolution_note: explanation of what was found or why it was dismissed
+
+    This is a WRITE operation — it closes the evidence request.
+    """
+    if decision not in ("completed", "dismissed"):
+        return json.dumps({"error": "decision must be 'completed' or 'dismissed'"})
+    if request_id < 1:
+        return json.dumps({"error": "request_id must be a positive integer"})
+
+    now = datetime.now().isoformat()
+    with _rw_conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM evidence_requests WHERE id=?", (request_id,)
+        ).fetchone()
+        if not row:
+            return json.dumps({"error": f"Evidence request #{request_id} not found"})
+
+        d = dict(row)
+        if d["status"] not in ("pending", "in_progress"):
+            return json.dumps({
+                "error": f"Evidence request #{request_id} already resolved (status={d['status']})"
+            })
+
+        conn.execute(
+            "UPDATE evidence_requests SET status=?, resolution_note=?, updated_at=? WHERE id=?",
+            (decision, resolution_note, now, request_id),
+        )
+        conn.commit()
+
+    return json.dumps({
+        "request_id": request_id,
+        "hypothesis_id": d["hypothesis_id"],
+        "decision": decision,
+        "resolution_note": resolution_note,
+    }, default=str)
+
+
+@mcp.tool()
+def override_hypothesis_decision(
+    hypothesis_id: str,
+    new_status: str,
+    rationale: str,
+) -> str:
+    """Manually override a hypothesis status (human-on-the-loop intervention).
+
+    - hypothesis_id: the hypothesis ID (e.g. 'AUTO-123' or 'founding-sgra')
+    - new_status: target status — 'accepted', 'rejected', 'held', 'needs_revision', 'active'
+    - rationale: REQUIRED explanation (minimum 12 characters) for the override
+
+    This is a WRITE operation affecting hypothesis governance.  Use sparingly
+    and only when the council decision is clearly wrong based on new evidence.
+    """
+    VALID_STATUSES = {"accepted", "rejected", "held", "needs_revision", "active", "archived"}
+    if new_status not in VALID_STATUSES:
+        return json.dumps({"error": f"new_status must be one of: {', '.join(sorted(VALID_STATUSES))}"})
+    if not rationale or len(rationale.strip()) < 12:
+        return json.dumps({"error": "rationale must be at least 12 characters"})
+    if not hypothesis_id or not hypothesis_id.strip():
+        return json.dumps({"error": "hypothesis_id is required"})
+
+    now = datetime.now().isoformat()
+    with _rw_conn() as conn:
+        row = conn.execute(
+            "SELECT id, title, status FROM hypotheses WHERE id=?",
+            (hypothesis_id,),
+        ).fetchone()
+        if not row:
+            return json.dumps({"error": f"Hypothesis '{hypothesis_id}' not found"})
+
+        previous_status = row["status"]
+        conn.execute(
+            "UPDATE hypotheses SET status=?, updated_at=? WHERE id=?",
+            (new_status, now, hypothesis_id),
+        )
+        conn.commit()
+
+    return json.dumps({
+        "hypothesis_id": hypothesis_id,
+        "title": row["title"],
+        "previous_status": previous_status,
+        "new_status": new_status,
+        "rationale": rationale,
+        "actor": "mcp_override",
+        "timestamp": now,
+    }, default=str)
+
+
+@mcp.tool()
+def submit_evidence(
+    hypothesis_id: str,
+    evidence_text: str,
+    relation: str = "support",
+    source: str = "mcp_manual",
+) -> str:
+    """Submit a new piece of evidence (memory) linked to a hypothesis.
+
+    - hypothesis_id: the hypothesis to link this evidence to
+    - evidence_text: the content of the evidence (observation, measurement, reference)
+    - relation: 'support' or 'challenge'
+    - source: provenance label (default: 'mcp_manual')
+
+    This is a WRITE operation — creates a memory and links it to the hypothesis.
+    The memory will have Tier F trust (unknown provenance) by default.
+    """
+    if relation not in ("support", "challenge"):
+        return json.dumps({"error": "relation must be 'support' or 'challenge'"})
+    if not evidence_text or len(evidence_text.strip()) < 10:
+        return json.dumps({"error": "evidence_text must be at least 10 characters"})
+    if not hypothesis_id or not hypothesis_id.strip():
+        return json.dumps({"error": "hypothesis_id is required"})
+
+    now = datetime.now().isoformat()
+    col = "supports_hypothesis" if relation == "support" else "challenges_hypothesis"
+
+    with _rw_conn() as conn:
+        # Verify hypothesis exists
+        hyp = conn.execute(
+            "SELECT id, title FROM hypotheses WHERE id=?", (hypothesis_id,)
+        ).fetchone()
+        if not hyp:
+            return json.dumps({"error": f"Hypothesis '{hypothesis_id}' not found"})
+
+        cursor = conn.execute(
+            f"INSERT INTO memories (timestamp, content, concept_tags, significance, "
+            f"source_trust, {col}, domain_tags) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (now, evidence_text.strip(), json.dumps([source]), 0.5, 0.30, hypothesis_id, "[]"),
+        )
+        mem_id = cursor.lastrowid
+        conn.commit()
+
+    return json.dumps({
+        "memory_id": mem_id,
+        "hypothesis_id": hypothesis_id,
+        "hypothesis_title": hyp["title"],
+        "relation": relation,
+        "source_trust": 0.30,
+        "source_trust_tier": "F (unknown provenance)",
+        "note": "Evidence ingested at Tier F trust. Upgrade trust by linking to a known source catalog.",
+    }, default=str)
 
 
 # ── Resources ─────────────────────────────────────────────────────────────

@@ -33,14 +33,14 @@ This plan tracks known debt and prioritizes remediation.
 |---|---|
 | ~~11 of 36 test files use script-style `check()`~~ | **Fixed** — all 7 script-style files converted to `def test_*()` |
 | No shared test fixtures | Database setup duplicated across 22+ test files |
-| No integration tests | Only unit/component — no end-to-end ingest→council flow |
+| ~~No integration tests~~ | **Fixed** — `test_integration_ingest_council.py` covers full flow (11 tests) |
 | Encoding bugs on Windows | `open()` without `encoding="utf-8"` mostly fixed |
 
 **Remediation:**
 
 - [x] R1.1: Convert all `check()` scripts to `def test_*()` — 7 files, 162 tests (Phase 19)
 - [ ] R1.2: Create `tests/conftest.py` with `tmp_db`, `mock_memory` fixtures
-- [ ] R1.3: Add one integration test: ingest bundle → council review → decision
+- [x] R1.3: Add one integration test: ingest bundle → council review → decision (Phase 32 — 11 tests)
 - [ ] R1.4: Audit all `open()` calls for explicit `encoding="utf-8"`
 - [ ] R1.5: Add pytest to pre-commit hook
 

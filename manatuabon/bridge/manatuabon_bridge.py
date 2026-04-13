@@ -889,12 +889,20 @@ async def handle_viz_skymap(request):
 
 
 async def handle_viz_hypotheses(request):
-    """GET /api/viz/hypotheses → all hypotheses + confidence history."""
+    """GET /api/viz/hypotheses → all hypotheses + confidence history + decision."""
     try:
         all_hyps = _memory.get_all_hypotheses(normalized=True)
         for h in all_hyps:
             h["type"] = h.get("origin", "founding")
             h["confidence_history"] = _memory.get_confidence_history(h.get("id"))
+            decision = _memory.get_decision_for_hypothesis(h.get("id"))
+            if decision:
+                h["latest_decision"] = decision.get("decision")
+                h["final_score"] = decision.get("final_score")
+                breakdown = decision.get("score_breakdown") or {}
+                h["contamination_penalty"] = breakdown.get("contamination_penalty", 0)
+                h["contamination_flags"] = breakdown.get("contamination_flags", [])
+                h["evidence_trust_cap"] = breakdown.get("evidence_trust_cap")
 
         return json_response(all_hyps)
     except Exception as e:
@@ -918,6 +926,7 @@ async def handle_viz_network(request):
                 "label": m.get("summary", "")[:40],
                 "type": "memory",
                 "group": "memory",
+                "source_trust": m.get("source_trust"),
             })
         
         # Hypothesis nodes

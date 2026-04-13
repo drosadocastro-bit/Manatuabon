@@ -31,7 +31,7 @@ def test_cloud_fallback():
         sys.exit(1)
         
     llm_cloud = ChatAnthropic(
-        model="claude-4.6-sonnet", 
+        model="claude-sonnet-4-20250514", 
         api_key=anthropic_key, 
         temperature=0.4
     )
