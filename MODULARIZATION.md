@@ -1,6 +1,6 @@
 # Manatuabon — Modularization Plan
 
-**Status:** In Progress (M1, M2, M3, M4, M5 complete)  
+**Status:** In Progress (M1, M2, M3, M4, M5, M6 complete)  
 **Date:** April 11, 2026  
 **Owner:** Danny + Copilot  
 **ADR:** docs/decisions/ADR-001.md
@@ -272,16 +272,29 @@ WALKTHROUGH.md
    - Inline `__main__` files: `runpy.run_module()` for correct invocation
 6. ✅ Verified: 328 passed
 
-### Phase M6: Extract Bridge + DB
+### Phase M6: Extract Bridge + DB + MCP + Graph
 
 **Risk:** Medium  
 **Effort:** Small  
-**Dependency:** M2
+**Dependency:** M2  
+**Status:** ✅ COMPLETE (Phase 24)
 
-1. Move `db_init.py` to `manatuabon/db/schema.py`
-2. Move bridge to `manatuabon/bridge/` with handlers separated from server
-3. Define status constants in `manatuabon/bridge/constants.py`
-4. Verify: bridge endpoint tests
+1. ✅ Created `manatuabon/bridge/` package:
+   - `manatuabon_bridge.py` (1,024 lines) — HTTP bridge server
+   - `_BASE_DIR` → `PROJECT_ROOT` for path resolution
+2. ✅ Created `manatuabon/db/` package:
+   - `db_init.py` (441 lines) — DB schema + migrations
+   - 31+ downstream consumers work unchanged via root re-export wrapper
+3. ✅ Created `manatuabon/mcp/` package:
+   - `mcp_server.py` (580 lines) — Model Context Protocol server
+   - `_BASE_DIR`/`_DB_PATH` → `PROJECT_ROOT`
+4. ✅ Moved `council_graph.py` + `graph_state.py` → `manatuabon/governance/`
+   - LangGraph council runner (357 lines) + state dataclasses (77 lines)
+5. ✅ Moved `agent_worker.py` → `manatuabon/workers/`
+   - Mock Colab simulation worker (50 lines)
+6. ✅ All 6 root files replaced with thin re-export wrappers
+7. ✅ Updated `test_bridge_errors.py` to inspect canonical module path
+8. ✅ Verified: 328 passed
 
 ### Phase M7: Test Consolidation
 

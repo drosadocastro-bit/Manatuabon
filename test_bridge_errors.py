@@ -55,9 +55,9 @@ EXPECTED_CODES = [
 @pytest.mark.parametrize("code", EXPECTED_CODES)
 def test_known_error_codes_exist_in_source(code):
     """Each standard error code is used at least once in the bridge."""
-    import manatuabon_bridge
+    import manatuabon.bridge.manatuabon_bridge as _bridge_mod
     import inspect
-    source = inspect.getsource(manatuabon_bridge)
+    source = inspect.getsource(_bridge_mod)
     assert f'"{code}"' in source, f"Error code '{code}' not found in bridge source"
 
 
@@ -67,9 +67,9 @@ def test_known_error_codes_exist_in_source(code):
 
 def test_no_legacy_error_shapes():
     """No handler returns the old {"error": "<free text>"} without 'detail'."""
-    import manatuabon_bridge
+    import manatuabon.bridge.manatuabon_bridge as _bridge_mod
     import inspect
-    source = inspect.getsource(manatuabon_bridge)
+    source = inspect.getsource(_bridge_mod)
     # The only json_response({"error":...}) should be inside error_response itself
     import re
     matches = re.findall(r'json_response\(\{"error":', source)
@@ -86,9 +86,9 @@ def test_no_legacy_error_shapes():
 
 def test_no_204_with_body():
     """No handler returns status=204 with a JSON body (HTTP violation)."""
-    import manatuabon_bridge
+    import manatuabon.bridge.manatuabon_bridge as _bridge_mod
     import inspect
-    source = inspect.getsource(manatuabon_bridge)
+    source = inspect.getsource(_bridge_mod)
     import re
     # Match json_response(..., status=204) — should not exist
     matches = re.findall(r'json_response\([^)]+status=204\)', source)

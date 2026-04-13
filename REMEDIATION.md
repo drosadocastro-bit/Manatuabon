@@ -159,7 +159,7 @@ This plan tracks known debt and prioritizes remediation.
 - [x] R5.1c: M2 — All 5 classes extracted to `manatuabon/core/` (MemoryManager, IngestAgent, ConsolidateAgent, NemotronClient, AgentLog)
 - [x] R5.1d: M3 — Governance extracted (`hypothesis_council`, `evidence_hunter`, `confidence_decay`, `hypothesis_revision_loop` → `manatuabon/governance/`; `galactic_center_monitor`, `vela_glitch_watch` → `manatuabon/monitors/`)
 - [x] R5.1e: M5 — Fetchers + importers extracted (3 fetchers → `manatuabon/fetchers/`, 13 importers → `manatuabon/importers/`, 5 anomaly workers → `manatuabon/importers/anomaly/`)
-- [ ] R5.1f: M6 — Extract Bridge + DB
+- [x] R5.1f: M6 — Bridge + DB + MCP + Graph extracted (`manatuabon/bridge/`, `manatuabon/db/`, `manatuabon/mcp/`, + council_graph/graph_state → `manatuabon/governance/`, agent_worker → `manatuabon/workers/`)
 - [ ] R5.1g: M7 — Test consolidation → `tests/`
 - [ ] R5.2: No root-level .py file exceeds 500 lines after split
 - [x] R5.3: Backward-compatible re-export wrappers during migration
