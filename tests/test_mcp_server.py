@@ -6,14 +6,11 @@ Skipped if the DB does not exist — use for manual integration testing only.
 import json
 import asyncio
 import os
-import sys
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-_DB_EXISTS = Path(__file__).resolve().parent.joinpath("manatuabon.db").exists()
+_DB_EXISTS = Path(__file__).resolve().parent.parent.joinpath("manatuabon.db").exists()
 
 pytestmark = pytest.mark.skipif(
     not _DB_EXISTS or os.environ.get("SKIP_INTEGRATION") == "1",

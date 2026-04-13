@@ -4,12 +4,9 @@ All tests are offline and require no DB or API access.
 """
 
 import json
-import sys
 from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from simulation_worker import (
     _classify,

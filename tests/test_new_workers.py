@@ -5,13 +5,10 @@ All offline — no network calls.
 
 import json
 import sqlite3
-import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from confidence_decay import (
     open_db, ensure_decay_table, compute_decay, days_since_evidence,

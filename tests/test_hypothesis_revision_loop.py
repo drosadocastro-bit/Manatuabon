@@ -4,13 +4,10 @@ Tests for hypothesis_revision_loop.py — all offline, no bridge, no external AP
 
 import json
 import sqlite3
-import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from hypothesis_revision_loop import (
     open_db,

@@ -142,7 +142,7 @@ This plan tracks known debt and prioritizes remediation.
 ### D5: Monolith Debt
 
 **Severity:** MEDIUM  
-**Status:** In Progress (M1, M2, M3, M4, M5 complete — Phase 23-24)  
+**Status:** ✅ Resolved (M1-M7 complete — Phase 23-24)  
 **Found:** April 11, 2026
 
 | Issue | Detail |
@@ -160,7 +160,7 @@ This plan tracks known debt and prioritizes remediation.
 - [x] R5.1d: M3 — Governance extracted (`hypothesis_council`, `evidence_hunter`, `confidence_decay`, `hypothesis_revision_loop` → `manatuabon/governance/`; `galactic_center_monitor`, `vela_glitch_watch` → `manatuabon/monitors/`)
 - [x] R5.1e: M5 — Fetchers + importers extracted (3 fetchers → `manatuabon/fetchers/`, 13 importers → `manatuabon/importers/`, 5 anomaly workers → `manatuabon/importers/anomaly/`)
 - [x] R5.1f: M6 — Bridge + DB + MCP + Graph extracted (`manatuabon/bridge/`, `manatuabon/db/`, `manatuabon/mcp/`, + council_graph/graph_state → `manatuabon/governance/`, agent_worker → `manatuabon/workers/`)
-- [ ] R5.1g: M7 — Test consolidation → `tests/`
+- [x] R5.1g: M7 — Test consolidation → `tests/` (39 test files, conftest.py, 6 path-dependent files fixed)
 - [ ] R5.2: No root-level .py file exceeds 500 lines after split
 - [x] R5.3: Backward-compatible re-export wrappers during migration
 
