@@ -1,0 +1,7 @@
+{
+  "worker": "wiki_lint_worker",
+  "started_at": "2026-04-18T00:17:18.352165+00:00",
+  "finished_at": "2026-04-18T00:17:18.458473+00:00",
+  "findings_total": 0,
+  "findings": []
+}

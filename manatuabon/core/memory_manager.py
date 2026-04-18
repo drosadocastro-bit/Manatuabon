@@ -1228,6 +1228,15 @@ class MemoryManager:
             c.execute("UPDATE hypotheses SET status=?, merged_into=?, updated_at=? WHERE id=?", (decision, merged_with, datetime.now().isoformat(), hypothesis_id))
             c.commit()
         self.record_confidence(hypothesis_id, self._clamp_confidence(score), source="council_decision", reason=reasoning[:240])
+        try:
+            from manatuabon.wiki.log_appender import log_event
+            log_event(
+                "council_decision",
+                f"{hypothesis_id} → {decision} (score={score:.3f})",
+                refs=[f"hyp:{hypothesis_id}"],
+            )
+        except Exception as exc:  # pragma: no cover — best-effort
+            log.debug("wiki log_event failed in save_decision: %s", exc)
 
     def get_reviews_for_hypothesis(self, hypothesis_id: str) -> list:
         """Return all council agent reviews for a hypothesis."""

@@ -54,9 +54,21 @@ Write-Host "[12/13] Starting Galactic Center Monitor + EHT Ingest..." -Foregroun
 Start-Process -FilePath $PythonExe -ArgumentList "galactic_center_monitor.py --interval 3600" -Wait:$false
 Write-Host "        Polls arXiv, Zenodo EHT, ATel every hour - auto-ingests GC/EHT evidence" -ForegroundColor DarkCyan
 
-Write-Host "[13/13] Starting Vela Pulsar Glitch Watch..." -ForegroundColor Cyan
+Write-Host "[13/16] Starting Vela Pulsar Glitch Watch..." -ForegroundColor Cyan
 Start-Process -FilePath $PythonExe -ArgumentList "vela_glitch_watch.py --interval 3600" -Wait:$false
 Write-Host "        Monitors arXiv/ATel for Vela glitch reports - validates pulsar engine prediction" -ForegroundColor DarkCyan
+
+Write-Host "[14/16] Starting Wiki Edit Applier (polls proposals/approved/ every 60s)..." -ForegroundColor Cyan
+Start-Process -FilePath $PythonExe -ArgumentList "scripts\run_wiki_worker.py --worker applier --interval 60" -Wait:$false
+Write-Host "        Human-approved edits land in the wiki within ~1 minute." -ForegroundColor DarkCyan
+
+Write-Host "[15/16] Starting Wiki Synthesis Worker (hourly LLM-authored proposals)..." -ForegroundColor Cyan
+Start-Process -FilePath $PythonExe -ArgumentList "scripts\run_wiki_worker.py --worker synthesis --interval 3600" -Wait:$false
+Write-Host "        Drafts append-only proposals from new memories/hypotheses. ALL require human approval." -ForegroundColor DarkCyan
+
+Write-Host "[16/16] Starting Wiki Lint Worker (every 30 min - reports drift, never mutates)..." -ForegroundColor Cyan
+Start-Process -FilePath $PythonExe -ArgumentList "scripts\run_wiki_worker.py --worker lint --interval 1800" -Wait:$false
+Write-Host "        Detects broken cross-links, unsourced claims, index/disk drift." -ForegroundColor DarkCyan
 
 Write-Host ""
 Write-Host "The intelligence loop is awake." -ForegroundColor Cyan
@@ -71,6 +83,9 @@ Write-Host "  Revision Loop:  polling every 120s  - heals needs_revision hypothe
 Write-Host "  Decay Worker:   polling every 24h   - confidence decay for stale hypotheses" -ForegroundColor Cyan
 Write-Host "  GC Monitor:     polling every 1h    - arXiv/Zenodo EHT/ATel evidence ingest" -ForegroundColor Cyan
 Write-Host "  Vela Watch:     polling every 1h    - glitch confirmation vs engine prediction" -ForegroundColor Cyan
+Write-Host "  Wiki Applier:   polling every 60s   - lands human-approved wiki edits" -ForegroundColor Cyan
+Write-Host "  Wiki Synthesis: polling every 1h    - LLM-authored proposals (human-gated)" -ForegroundColor Cyan
+Write-Host "  Wiki Lint:      polling every 30min - wiki drift detector (read-only)" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "You can close the new PowerShell windows to stop the servers." -ForegroundColor Gray
 Write-Host ""
