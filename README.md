@@ -12,6 +12,12 @@ Manatuabon is a local-first, human-governed astrophysics reasoning workspace wit
 - Governed review instead of freeform synthesis: hypotheses pass through explicit review agents and evidence policy checks.
 - Provenance-rich ingest: external sources are normalized into `structured_ingest_v1` bundles before entering the memory system.
 
+## Reasoning Case Study
+
+A short real-session reasoning note is available here:
+
+- [reports/manatuabon_reasoning_evidence_20260419.md](reports/manatuabon_reasoning_evidence_20260419.md) — a research-style case study showing evidence-grounded reasoning, self-correction under challenge, extrapolation flagging, and honest uncertainty handling.
+
 ## Architecture
 
 ```mermaid
@@ -74,6 +80,22 @@ Start the main stack:
 ```powershell
 .\start_manatuabon.ps1
 ```
+
+## Optional Agent K Council Audit
+
+Manatuabon can run Agent K as an audit-only sidecar during council review of
+auto-generated hypotheses. This is disabled by default and does not alter
+decisions.
+
+```powershell
+$env:MANATUABON_AGENT_K_ENABLED = "1"
+$env:MANATUABON_AGENT_K_PATH = "D:\Agent_K"
+.\start_manatuabon.ps1
+```
+
+When enabled, skeptic, archivist, judge, and reflection stage outputs are
+captured as Agent K OpenClaw traces under `reports/agent_k_council/`.
+If Agent K is missing or the audit fails, the council continues normally.
 
 ## Governed Snapshot Ingest
 
