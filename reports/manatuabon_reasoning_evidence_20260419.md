@@ -1,91 +1,66 @@
-# Manatuabon Reasoning Evidence — Real Research Scenario
+# Manatuabon Reasoning Evidence — Real Research Scenario (Case Study)
 
-Date: April 19, 2026
-Source session: MANATUABON_Research_Session_20260419.docx
+Date: 2026-04-19  
+Session artifact: `MANATUABON_Research_Session_20260419.docx`  
+Evidence packet run id: `ep_20260419_113721`
 
-## Overview
+## Purpose
 
-This case study documents a live research-style reasoning session around a real cosmology problem:
+This note is a short, GitHub-friendly case study summarizing a single, real research-style reasoning session. It is **not** a benchmark result and it does **not** claim scientific correctness. The goal is to document process behaviors that are useful in a version-controlled reasoning workspace:
 
-- tension between Planck18 ΛCDM and JWST observations,
-- early galaxy formation constraints,
-- the Hubble tension,
-- and competing explanations including Early Dark Energy.
+- staying anchored to a provided evidence packet,
+- updating an explanation after a correction,
+- and clearly marking when a step goes beyond what the packet directly supports.
 
-The session is useful as evidence because it does not just show text generation. It shows iterative reasoning under correction, citation-aware argumentation, and explicit uncertainty handling.
+Context: this repository is a personal hobby/research project, but it is written and maintained as a shippable product.
 
-## What this session demonstrates well
+## Session setup (high level)
 
-### 1. Citation discipline
-The session shows Manatuabon grounding its claims in an evidence packet rather than free-associating new facts. That is especially visible in repeated references to the same numbered claims across rounds.
+- Topic: early-universe tensions (Planck18 ΛCDM vs JWST-era observations; Hubble tension; candidate high-redshift massive galaxies; high-redshift oxygen lines).
+- Orchestration: a three-mind review setup (MANATUABON + Claude + Nova).
+- Inputs: a structured evidence packet generated from real cosmology simulations (referenced in the session document).
 
-### 2. Self-correction under challenge
-A key mechanism error was identified during the session:
+## What this session illustrates
 
-- Scenario B had less time at high redshift than Scenario A,
-- so its advantage could not honestly be explained as a time-budget benefit.
+### 1) Evidence referencing discipline
 
-Manatuabon updated its explanation after the correction instead of doubling down. That is one of the strongest signals in the entire document.
+Across multiple rounds, the session repeatedly referred back to the same evidence-packet claims rather than introducing new numerical facts. The practical point is traceability: readers can follow where a value came from inside the session artifact.
 
-### 3. Extrapolation boundary awareness
-The session explicitly distinguishes between:
+### 2) Correction handling (mechanism update)
 
-- what the evidence packet supports,
-- what is inferred from the packet,
-- and what remains unquantified.
+A mechanism-level error was identified and challenged during the session:
 
-That is exactly the kind of behavior that makes a research assistant safer and more trustworthy.
+- At redshift \(z=14\), Scenario B had **279 Myr** available, while Scenario A had **295 Myr**.
+- That means Scenario B does **not** have a time-budget advantage at high redshift.
 
-### 4. Multi-step causal reasoning
-The oxygen-enrichment discussion is a strong example of chain-of-thought quality without collapsing into overclaiming:
+After that correction, the explanation was revised to focus on structure-growth/halo-abundance considerations rather than timeline.
 
-stellar evolution → enrichment cycles → halo retention → observational plausibility.
+### 3) Boundary marking (explicit extrapolation)
 
-### 5. Honest final answer
-The strongest conclusion is not flashy — it is disciplined:
+The session included an explicit boundary statement: it distinguished between what the evidence packet directly asserted and what would require additional modeling (for example, whether a halo-abundance increase is sufficient to offset a shorter time budget). The intent is to avoid manufacturing missing quantitative links.
 
-- Scenario B may still rank first,
-- but the advantage is narrower than initially stated,
-- and neither Scenario A nor B comfortably explains oxygen-enriched galaxies at very high redshift.
+### 4) Multi-step causal reasoning with caveats
 
-That kind of calibrated answer is much stronger evidence than an overconfident one.
+The discussion around oxygen enrichment at very high redshift is a useful example of multi-step reasoning that stays cautious:
 
-## Important caveats
+stellar evolution → enrichment/mixing → halo retention → observational plausibility.
 
-To present this honestly on GitHub, these limitations should be stated clearly:
+The session treated oxygen detection as a constraint that increases pressure on multiple scenarios, rather than as a decisive "win" for any single one.
 
-1. This was a structured evidence-packet session, not a blind benchmark.
-2. The session involved a three-mind setup, so it is best described as orchestrated collaborative reasoning rather than a fully isolated single-model performance test.
-3. The document is strong qualitative evidence, but it is not yet a formal benchmark result.
-4. The next stronger proof point would be a noisy, live, contradictory data session with minimal human steering.
+## Caveats (important)
 
-## Recommendation for GitHub positioning
+To keep this write-up honest and useful:
 
-This should absolutely be included in the repository, but as a:
+1. This is a single curated session summarized for readability.
+2. The inputs were a structured evidence packet, not a noisy live data pull.
+3. Collaboration across multiple minds/tools can improve coverage; this should not be conflated with isolated single-model performance.
+4. This note documents process behavior, not astrophysical truth.
 
-- case study,
-- reasoning trace,
-- or research validation note,
+## Suggested next validation step
 
-not as a claim of solved cosmology or general scientific autonomy.
+A stronger follow-up would be a session using messy, incomplete, or contradictory real-world inputs (for example, a future Euclid data release) and evaluating whether the same behaviors hold under degraded conditions.
 
-The strongest framing is:
+## Files
 
-> Manatuabon can reason over real astrophysics evidence, revise mechanisms when challenged, preserve citation discipline, and maintain uncertainty boundaries in a live research-style scenario.
-
-That is a credible and impressive claim.
-
-## Suggested short blurb for README or GitHub
-
-Manatuabon was tested on a real cosmology reasoning scenario involving JWST tensions, Early Dark Energy, and high-redshift oxygen enrichment. In the session, it cited evidence correctly, revised its mechanism after a factual correction, flagged extrapolations instead of inventing numbers, and converged on a more honest final answer rather than a more dramatic one.
-
-## Bottom line
-
-This is good evidence.
-
-Not because it proves perfection, but because it shows the behaviors that matter in serious reasoning systems:
-
-- grounded claims,
-- correction acceptance,
-- uncertainty awareness,
-- and honest narrowing of conclusions.
+- Session artifact: `MANATUABON_Research_Session_20260419.docx`
+- This summary: `reports/manatuabon_reasoning_evidence_20260419.md`
