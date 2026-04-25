@@ -30,6 +30,11 @@ _start_time = None
 _consolidate_agent = None
 
 from manatuabon import PROJECT_ROOT
+from manatuabon.schema_constants import (
+    CHAT_ACTIVE_MESSAGE_LIMIT,
+    CHAT_RECENT_MESSAGE_LIMIT,
+    CHAT_SUMMARY_CONTEXT_LIMIT,
+)
 
 _BASE_DIR = PROJECT_ROOT
 
@@ -109,8 +114,22 @@ def build_query_confidence(referenced_memories: list, response_text: str) -> dic
     }
 
 
-def build_dialogue_query(prompt: str, messages: list | None = None) -> str:
-    if not messages:
+def build_dialogue_query(prompt: str, messages: list | None = None, summaries: list | None = None) -> str:
+    summary_lines = []
+    for item in (summaries or [])[-CHAT_SUMMARY_CONTEXT_LIMIT:]:
+        summary = (item.get("summary") or "").strip()
+        if summary:
+            source_range = item.get("source_message_range") or {}
+            first_id = source_range.get("first_message_id")
+            last_id = source_range.get("last_message_id")
+            range_label = f"messages {first_id}-{last_id}" if first_id is not None and last_id is not None else "raw range unavailable"
+            summary_type = item.get("summary_type", "unknown_summary")
+            warnings = ", ".join(item.get("warnings") or ["continuity_only"])
+            summary_lines.append(
+                f"- {summary_type}; {range_label}; warnings={warnings}; summary={summary}"
+            )
+
+    if not messages and not summary_lines:
         return prompt
 
     transcript = []
@@ -121,16 +140,30 @@ def build_dialogue_query(prompt: str, messages: list | None = None) -> str:
             continue
         transcript.append(f"{role.title()}: {content}")
 
-    if not transcript:
+    if not transcript and not summary_lines:
         return prompt
 
-    return (
-        "Use the following recent journal context only to preserve conversational continuity. "
-        "Ground every factual claim in the memory bank, not in unsupported prior chat.\n\n"
-        "Recent journal context:\n"
-        + "\n".join(transcript)
-        + f"\n\nCurrent request:\n{prompt}"
-    )
+    sections = [
+        "Context policy: old chat is continuity only; not evidence. "
+        "Ground every factual claim in Layer 4 memory/hypothesis records, not in archived chat summaries. "
+        "Layer 5 raw archive retrieval is disabled unless explicitly requested."
+    ]
+
+    sections.append(f"Layer 1 - Current user query:\n{prompt}")
+
+
+    if transcript:
+        sections.append("Layer 2 - Recent active-session chat:\n" + "\n".join(transcript))
+
+    if summary_lines:
+        sections.append(
+            "Layer 3 - Archived chat summaries (continuity only; not evidence):\n"
+            + "\n".join(summary_lines)
+        )
+
+    sections.append("Layer 4 - Hypothesis records / evidence memory: supplied separately in the system prompt.")
+    sections.append("Layer 5 - Optional raw archive retrieval: unavailable unless the user explicitly asks for archived raw chat.")
+    return "\n\n".join(sections)
 
 
 def build_agent_context():
@@ -423,7 +456,14 @@ async def handle_query(request):
 
     system_prompt = build_agent_context()
 
-    dialogue_query = build_dialogue_query(query, messages)
+    try:
+        _memory.enforce_chat_rollover(max_active_messages=CHAT_ACTIVE_MESSAGE_LIMIT, reason="query_context_limit")
+        summaries = _memory.get_recent_chat_summaries(limit=CHAT_SUMMARY_CONTEXT_LIMIT)
+    except Exception as e:
+        log.warning("chat rollover unavailable: %s", e)
+        summaries = []
+
+    dialogue_query = build_dialogue_query(query, messages, summaries=summaries)
     response_text = _nemotron.chat(system_prompt, dialogue_query, temperature=0.5, max_tokens=2048)
     if not response_text:
         return json_response({
@@ -725,8 +765,13 @@ async def handle_cloud_query(request):
 async def handle_get_chat(request):
     """GET /api/chat → fetch recent chat history."""
     try:
-        limit = safe_limit(request.query.get("limit", "50"), default=50, max_limit=200)
-        history = _memory.get_chat_history(limit=limit)
+        limit = safe_limit(
+            request.query.get("limit", str(CHAT_RECENT_MESSAGE_LIMIT)),
+            default=CHAT_RECENT_MESSAGE_LIMIT,
+            max_limit=200,
+        )
+        include_archived = request.query.get("include_archived", "false").lower() == "true"
+        history = _memory.get_chat_history(limit=limit, include_archived=include_archived)
         return json_response(history)
     except Exception as e:
         log.error("get-chat error: %s", e)
@@ -741,7 +786,11 @@ async def handle_post_chat(request):
         if not role or not content:
             return error_response("bad_request", "Missing role or content", 400)
         _memory.add_chat_message(role, content, body.get("metadata"))
-        return json_response({"status": "ok"})
+        rollover = _memory.enforce_chat_rollover(max_active_messages=CHAT_ACTIVE_MESSAGE_LIMIT, reason="chat_message_limit")
+        payload = {"status": "ok"}
+        if rollover:
+            payload["archived_session"] = rollover
+        return json_response(payload)
     except ValueError as e:
         return error_response("bad_request", str(e), 400)
     except Exception as e:

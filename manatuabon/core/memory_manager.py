@@ -4,11 +4,16 @@ import json
 import logging
 import re
 import sqlite3
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
 from db_init import ensure_runtime_db
-from manatuabon.schema_constants import MEMORY_DOMAIN_KEYWORDS
+from manatuabon.schema_constants import (
+    CHAT_SESSION_ACTIVE,
+    CHAT_SESSION_ARCHIVED,
+    MEMORY_DOMAIN_KEYWORDS,
+)
 
 log = logging.getLogger("manatuabon")
 
@@ -1036,12 +1041,69 @@ class MemoryManager:
     _CHAT_ROLES = {"user", "assistant", "system"}
     _CHAT_CONTENT_MAX = 8000
 
+    def _new_chat_session_id(self) -> str:
+        return f"chat-{uuid.uuid4().hex[:16]}"
+
+    def _row_to_chat_session(self, row) -> dict | None:
+        if not row:
+            return None
+        return {
+            "session_id": row["session_id"],
+            "status": row["status"],
+            "created_at": row["created_at"],
+            "archived_at": row["archived_at"],
+            "message_count": row["message_count"],
+            "summary_id": row["summary_id"],
+            "rollover_reason": row["rollover_reason"],
+        }
+
+    def _ensure_active_chat_session(self, conn: sqlite3.Connection) -> str:
+        row = conn.execute(
+            "SELECT * FROM chat_sessions WHERE status=? ORDER BY created_at DESC LIMIT 1",
+            (CHAT_SESSION_ACTIVE,),
+        ).fetchone()
+        if row:
+            return row["session_id"]
+        session_id = self._new_chat_session_id()
+        now = datetime.now().isoformat()
+        conn.execute(
+            """
+            INSERT INTO chat_sessions (session_id, status, created_at, message_count)
+            VALUES (?, ?, ?, 0)
+            """,
+            (session_id, CHAT_SESSION_ACTIVE, now),
+        )
+        return session_id
+
+    def get_active_chat_session(self) -> dict:
+        self._ensure_tables()
+        with self._get_conn() as c:
+            session_id = self._ensure_active_chat_session(c)
+            c.commit()
+            row = c.execute(
+                "SELECT * FROM chat_sessions WHERE session_id=?",
+                (session_id,),
+            ).fetchone()
+            return self._row_to_chat_session(row)
+
+    def get_active_chat_message_count(self) -> int:
+        self._ensure_tables()
+        with self._get_conn() as c:
+            session_id = self._ensure_active_chat_session(c)
+            c.commit()
+            row = c.execute(
+                "SELECT COUNT(*) AS c FROM chat_history WHERE session_id=?",
+                (session_id,),
+            ).fetchone()
+            return int(row["c"] if row else 0)
+
     def add_chat_message(self, role: str, content: str, metadata: dict | None = None):
         if role not in self._CHAT_ROLES:
             raise ValueError(f"Invalid chat role: {role!r}")
         content = (content or "")[:self._CHAT_CONTENT_MAX]
         self._ensure_tables()
         with self._get_conn() as c:
+            session_id = self._ensure_active_chat_session(c)
             # Dedup: skip if the last message has identical role+content (flush retry guard)
             last = c.execute(
                 "SELECT role, content FROM chat_history ORDER BY id DESC LIMIT 1"
@@ -1049,16 +1111,33 @@ class MemoryManager:
             if last and last["role"] == role and last["content"] == content:
                 return
             c.execute(
-                "INSERT INTO chat_history (timestamp, role, content, metadata) VALUES (?, ?, ?, ?)",
-                (datetime.now().isoformat(), role, content, json.dumps(metadata or {}, ensure_ascii=False)),
+                "INSERT INTO chat_history (session_id, timestamp, role, content, metadata) VALUES (?, ?, ?, ?, ?)",
+                (session_id, datetime.now().isoformat(), role, content, json.dumps(metadata or {}, ensure_ascii=False)),
+            )
+            c.execute(
+                "UPDATE chat_sessions SET message_count=message_count + 1 WHERE session_id=?",
+                (session_id,),
             )
             c.commit()
 
-    def get_chat_history(self, limit=20) -> list:
+    def get_chat_history(self, limit=20, *, include_archived: bool = False, session_id: str | None = None) -> list:
         self._ensure_tables()
         with self._get_conn() as c:
             # Get latest `limit` messages, but ordered chronologically overall
-            rows = c.execute("SELECT * FROM chat_history ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+            params: list = []
+            where = []
+            if session_id:
+                where.append("session_id=?")
+                params.append(session_id)
+            elif not include_archived:
+                active_id = self._ensure_active_chat_session(c)
+                where.append("session_id=?")
+                params.append(active_id)
+            where_sql = f"WHERE {' AND '.join(where)}" if where else ""
+            rows = c.execute(
+                f"SELECT * FROM chat_history {where_sql} ORDER BY id DESC LIMIT ?",
+                (*params, limit),
+            ).fetchall()
             # Reverse them to get them in chronological order
             history = []
             for row in reversed(rows):
@@ -1069,12 +1148,212 @@ class MemoryManager:
                     except json.JSONDecodeError:
                         metadata = {}
                 history.append({
+                    "id": row["id"],
+                    "session_id": row["session_id"],
                     "role": row["role"],
                     "content": row["content"],
                     "timestamp": row["timestamp"],
                     "metadata": metadata,
                 })
             return history
+
+    _SUMMARY_STOPWORDS = {
+        "about", "after", "again", "also", "because", "before", "chat", "could",
+        "current", "decision", "experiment", "from", "have", "into", "memory",
+        "message", "question", "should", "summary", "that", "their", "there", "this",
+        "until", "user", "what", "when", "where", "with", "would",
+    }
+
+    @staticmethod
+    def _unique_preserve_order(items: list[str]) -> list[str]:
+        seen = set()
+        result = []
+        for item in items:
+            clean = item.strip().strip(" .;:")
+            if not clean or clean.lower() in seen:
+                continue
+            seen.add(clean.lower())
+            result.append(clean)
+        return result
+
+    def _extract_chat_key_topics(self, rows: list[sqlite3.Row], limit: int = 8) -> list[str]:
+        text = " ".join(row["content"] or "" for row in rows)
+        tokens = re.findall(r"\b[A-Za-z][A-Za-z0-9*+-]{2,}\b", text)
+        counts: dict[str, int] = {}
+        display: dict[str, str] = {}
+        for token in tokens:
+            key = token.lower()
+            if key in self._SUMMARY_STOPWORDS:
+                continue
+            counts[key] = counts.get(key, 0) + 1
+            display.setdefault(key, token)
+        ranked = sorted(counts, key=lambda item: (-counts[item], item))
+        return [display[item] for item in ranked[:limit]]
+
+    def _build_chat_summary_payload(self, rows: list[sqlite3.Row], reason: str, session_id: str, now: str) -> dict:
+        if not rows:
+            return {
+                "session_id": session_id,
+                "message_count": 0,
+                "started_at": None,
+                "ended_at": None,
+                "summary_type": "deterministic_compaction_v1",
+                "summary": "Archived empty chat session.",
+                "key_topics": [],
+                "hypotheses_mentioned": [],
+                "experiments_mentioned": [],
+                "open_questions": [],
+                "decisions": [],
+                "warnings": ["non_evidence_continuity_only", "not_scientific_evidence"],
+                "source_message_range": {"first_message_id": None, "last_message_id": None},
+            }
+        user_turns = [row["content"].strip() for row in rows if row["role"] == "user" and row["content"].strip()]
+        assistant_turns = [row["content"].strip() for row in rows if row["role"] == "assistant" and row["content"].strip()]
+        first_user = user_turns[0][:280] if user_turns else "No user message recorded."
+        last_user = user_turns[-1][:280] if user_turns else "No user message recorded."
+        last_assistant = assistant_turns[-1][:280] if assistant_turns else "No assistant response recorded."
+        all_text = "\n".join(row["content"] or "" for row in rows)
+        hypotheses = self._unique_preserve_order(re.findall(r"\bH\d+\b", all_text, flags=re.IGNORECASE))
+        experiments = self._unique_preserve_order(
+            re.findall(r"(?:Experiment idea|Experiment|Test)\s*:\s*([^\n.]+)", all_text, flags=re.IGNORECASE)
+        )[:8]
+        questions = self._unique_preserve_order(
+            re.findall(r"(?:Open question|Question)\s*:\s*([^\n.]+)", all_text, flags=re.IGNORECASE)
+        )[:8]
+        decisions = self._unique_preserve_order(
+            re.findall(r"(?:Decision)\s*:\s*([^\n.]+)", all_text, flags=re.IGNORECASE)
+        )[:8]
+        summary_text = (
+            f"Archived chat session ({len(rows)} messages, reason={reason}). "
+            f"First user turn: {first_user} | Last user turn: {last_user} | "
+            f"Last assistant turn: {last_assistant}"
+        )
+        return {
+            "session_id": session_id,
+            "message_count": len(rows),
+            "started_at": rows[0]["timestamp"],
+            "ended_at": rows[-1]["timestamp"],
+            "summary_type": "deterministic_compaction_v1",
+            "summary": summary_text,
+            "key_topics": self._extract_chat_key_topics(rows),
+            "hypotheses_mentioned": hypotheses,
+            "experiments_mentioned": experiments,
+            "open_questions": questions,
+            "decisions": decisions,
+            "warnings": [
+                "non_evidence_continuity_only",
+                "not_scientific_evidence",
+                "use_source_message_range_for_raw_audit",
+            ],
+            "source_message_range": {
+                "first_message_id": rows[0]["id"],
+                "last_message_id": rows[-1]["id"],
+            },
+        }
+
+    def enforce_chat_rollover(self, max_active_messages: int = 80, *, reason: str = "message_limit") -> dict | None:
+        self._ensure_tables()
+        with self._get_conn() as c:
+            active_id = self._ensure_active_chat_session(c)
+            rows = c.execute(
+                "SELECT * FROM chat_history WHERE session_id=? ORDER BY id ASC",
+                (active_id,),
+            ).fetchall()
+            if len(rows) <= max_active_messages:
+                c.commit()
+                return None
+
+            now = datetime.now().isoformat()
+            payload = self._build_chat_summary_payload(rows, reason, active_id, now)
+            summary_text = payload["summary"]
+            first_at = rows[0]["timestamp"] if rows else None
+            last_at = rows[-1]["timestamp"] if rows else None
+            metadata = {
+                "reason": reason,
+                "summary_type": payload["summary_type"],
+                "first_message_id": rows[0]["id"] if rows else None,
+                "last_message_id": rows[-1]["id"] if rows else None,
+                "payload": payload,
+            }
+            cursor = c.execute(
+                """
+                INSERT INTO chat_session_summaries (
+                    session_id, created_at, first_message_at, last_message_at,
+                    message_count, summary, metadata
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    active_id,
+                    now,
+                    first_at,
+                    last_at,
+                    len(rows),
+                    summary_text,
+                    json.dumps(metadata, ensure_ascii=False),
+                ),
+            )
+            summary_id = cursor.lastrowid
+            c.execute(
+                """
+                UPDATE chat_sessions
+                SET status=?, archived_at=?, message_count=?, summary_id=?, rollover_reason=?
+                WHERE session_id=?
+                """,
+                (CHAT_SESSION_ARCHIVED, now, len(rows), summary_id, reason, active_id),
+            )
+            new_active = self._new_chat_session_id()
+            c.execute(
+                """
+                INSERT INTO chat_sessions (session_id, status, created_at, message_count)
+                VALUES (?, ?, ?, 0)
+                """,
+                (new_active, CHAT_SESSION_ACTIVE, now),
+            )
+            c.commit()
+            return {
+                "id": summary_id,
+                "session_id": active_id,
+                "status": CHAT_SESSION_ARCHIVED,
+                "created_at": now,
+                "first_message_at": first_at,
+                "last_message_at": last_at,
+                "message_count": len(rows),
+                "summary": summary_text,
+                "metadata": metadata,
+                **payload,
+            }
+
+    def get_recent_chat_summaries(self, limit: int = 3) -> list[dict]:
+        self._ensure_tables()
+        with self._get_conn() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM chat_session_summaries
+                ORDER BY id DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+            summaries = []
+            for row in reversed(rows):
+                try:
+                    metadata = json.loads(row["metadata"] or "{}")
+                except json.JSONDecodeError:
+                    metadata = {}
+                payload = metadata.get("payload") if isinstance(metadata.get("payload"), dict) else {}
+                base = {
+                    "id": row["id"],
+                    "session_id": row["session_id"],
+                    "created_at": row["created_at"],
+                    "first_message_at": row["first_message_at"],
+                    "last_message_at": row["last_message_at"],
+                    "message_count": row["message_count"],
+                    "summary": row["summary"],
+                    "metadata": metadata,
+                }
+                base.update(payload)
+                summaries.append(base)
+            return summaries
 
     def get_stats(self) -> dict:
         with self._get_conn() as c:

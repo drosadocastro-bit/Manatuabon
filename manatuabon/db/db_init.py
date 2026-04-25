@@ -266,11 +266,47 @@ def init_db(db_path: str | Path = DB_PATH):
     c.execute('''
         CREATE TABLE IF NOT EXISTS chat_history (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
+            session_id TEXT,
             timestamp TEXT NOT NULL,
             role TEXT NOT NULL,
             content TEXT NOT NULL,
             metadata TEXT
         )
+    ''')
+
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS chat_sessions (
+            session_id TEXT PRIMARY KEY,
+            status TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            archived_at TEXT,
+            message_count INTEGER NOT NULL DEFAULT 0,
+            summary_id INTEGER,
+            rollover_reason TEXT
+        )
+    ''')
+
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS chat_session_summaries (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            session_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            first_message_at TEXT,
+            last_message_at TEXT,
+            message_count INTEGER NOT NULL,
+            summary TEXT NOT NULL,
+            metadata TEXT
+        )
+    ''')
+
+    c.execute('''
+        CREATE INDEX IF NOT EXISTS idx_chat_history_session
+        ON chat_history (session_id, id)
+    ''')
+
+    c.execute('''
+        CREATE INDEX IF NOT EXISTS idx_chat_sessions_status
+        ON chat_sessions (status, created_at)
     ''')
 
     # 11. MAST queue for JWST/HST archive jobs
@@ -335,6 +371,8 @@ def init_db(db_path: str | Path = DB_PATH):
             c.execute(migration_sql)
 
     chat_columns = {row[1] for row in c.execute("PRAGMA table_info(chat_history)").fetchall()}
+    if "session_id" not in chat_columns:
+        c.execute("ALTER TABLE chat_history ADD COLUMN session_id TEXT")
     if "metadata" not in chat_columns:
         c.execute("ALTER TABLE chat_history ADD COLUMN metadata TEXT")
 

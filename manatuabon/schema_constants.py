@@ -72,6 +72,17 @@ MEMORY_LINK_PROPOSAL_STATUSES = frozenset({
     MLP_PENDING, MLP_SUPERSEDED, MLP_APPROVED, MLP_REJECTED,
 })
 
+# ── Chat session lifecycle ───────────────────────────────────────────
+
+CHAT_SESSION_ACTIVE = "active"
+CHAT_SESSION_ARCHIVED = "archived"
+
+CHAT_SESSION_STATUSES = frozenset({CHAT_SESSION_ACTIVE, CHAT_SESSION_ARCHIVED})
+
+CHAT_ACTIVE_MESSAGE_LIMIT = 80
+CHAT_RECENT_MESSAGE_LIMIT = 40
+CHAT_SUMMARY_CONTEXT_LIMIT = 3
+
 # ── Memory domain keywords (used by MemoryManager + IngestAgent) ─────
 
 MEMORY_DOMAIN_KEYWORDS = {
