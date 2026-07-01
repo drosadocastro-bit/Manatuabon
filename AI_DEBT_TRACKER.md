@@ -1,7 +1,7 @@
 # Manatuabon — AI Debt Tracker (Live)
 
 **Status:** Active  
-**Updated:** April 17, 2026 (Phase 2C-3)  
+**Updated:** July 1, 2026 (Phase 2C-4)  
 **Purpose:** Continuous tracking of emerging AI debt during development
 
 ---
@@ -36,6 +36,7 @@
 | D10 | Wiki/LLM | Proposal validator accepted bundles whose citations never appeared in the body text | Phase 2C-3 | `_validate_citations_used_in_content` in `proposal_schema.py` — new `unused_citations` error code |
 | D11 | Wiki/LLM | Proposal validator accepted near-duplicate regenerations of an existing page | Phase 2C-3 | `_reject_if_near_duplicate` using `difflib.SequenceMatcher` (threshold 0.85) — new `near_duplicate` error code |
 | D12 | Governance | AI Debt Tracker had no automated staleness/drift check | Phase 2C-3 | `tests/test_ai_debt_tracker_live.py` — enforces `Updated:` freshness + cross-checks against REMEDIATION.md |
+| D15 | CI | `pytest` was absent from `requirements.txt` and not installed in the `deterministic-regressions` workflow; job failed with `No module named pytest` before any test could run | Phase 2C-4 | Added explicit `python -m pip install pytest` to the Install dependencies step in `.github/workflows/regressions.yml` |
 
 ---
 
