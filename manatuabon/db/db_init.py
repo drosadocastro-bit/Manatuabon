@@ -167,6 +167,7 @@ def init_db(db_path: str | Path = DB_PATH):
     memory_migrations = {
         "domain_tags": "ALTER TABLE memories ADD COLUMN domain_tags TEXT",
         "source_trust": "ALTER TABLE memories ADD COLUMN source_trust REAL DEFAULT 0.30",
+        "details": "ALTER TABLE memories ADD COLUMN details TEXT",
     }
     for column_name, migration_sql in memory_migrations.items():
         if column_name not in memory_columns:

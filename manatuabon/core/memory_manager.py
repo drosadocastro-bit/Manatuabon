@@ -18,6 +18,10 @@ from manatuabon.schema_constants import (
 log = logging.getLogger("manatuabon")
 
 class MemoryManager:
+    DETAIL_FIELDS = (
+        "source_file", "source_type", "topics", "anomalies",
+        "confidence_reason", "source_trust_reason", "metadata",
+    )
     """Read/write agent memories directly via SQLite RAG architecture."""
 
     @staticmethod
@@ -61,20 +65,30 @@ class MemoryManager:
     def add_memory(self, memory: dict):
         domain_tags = memory.get("domain_tags") or self._detect_memory_domains(memory.get("summary", ""), memory.get("entities", []))
         source_trust = memory.get("source_trust", 0.30)
+        details = {key: memory[key] for key in self.DETAIL_FIELDS if memory.get(key) not in (None, "", [], {})}
         with self._get_conn() as c:
             cursor = c.execute('''
-                INSERT INTO memories (timestamp, content, concept_tags, significance, domain_tags, source_trust)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO memories (timestamp, content, concept_tags, significance, domain_tags, source_trust, details)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
             ''', (
                 memory['timestamp'], memory.get('summary', ''),
                 json.dumps(memory.get('entities', [])), self._clamp_confidence(memory.get('confidence', memory.get('importance', 1))),
                 json.dumps(domain_tags, ensure_ascii=False),
                 round(float(source_trust), 3),
+                json.dumps(details, ensure_ascii=False, default=str) if details else None,
             ))
             c.commit()
             memory_id = cursor.lastrowid
         log.info("SQL Memory #%s saved: %s", memory_id, memory.get("summary", "")[:60])
         return memory_id
+
+    @staticmethod
+    def _row_details(row) -> dict:
+        raw = row["details"] if "details" in row.keys() else None
+        try:
+            return json.loads(raw) if raw else {}
+        except (TypeError, ValueError):
+            return {}
 
     def get_memories(self) -> list:
         with self._get_conn() as c:
@@ -88,6 +102,8 @@ class MemoryManager:
                 "confidence": self._clamp_confidence(r["significance"]),
                 "confidence_label": self._confidence_label(self._clamp_confidence(r["significance"])),
                 "source_trust": r["source_trust"] if r["source_trust"] is not None else 0.30,
+                "source_file": self._row_details(r).get("source_file"),
+                "anomalies": self._row_details(r).get("anomalies", []),
             } for r in rows]
 
     def get_memories_by_ids(self, memory_ids: list[int]) -> list:
@@ -109,6 +125,7 @@ class MemoryManager:
                 "confidence": self._clamp_confidence(r["significance"]),
                 "confidence_label": self._confidence_label(self._clamp_confidence(r["significance"])),
                 "source_trust": r["source_trust"] if r["source_trust"] is not None else 0.30,
+                "details": self._row_details(r),
             } for r in rows]
 
     def get_simulation_queue(self) -> list:
