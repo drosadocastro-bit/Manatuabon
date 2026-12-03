@@ -1,7 +1,7 @@
 # Manatuabon — AI Debt Tracker (Live)
 
 **Status:** Active  
-**Updated:** July 1, 2026 (Phase 2C-4)  
+**Updated:** December 3, 2026 (main-branch debt review)
 **Purpose:** Continuous tracking of emerging AI debt during development
 
 ---
@@ -11,7 +11,13 @@
 | ID | Area | Description | Severity | Detected In | Action | Status |
 |----|------|------------|----------|-------------|--------|--------|
 | D13 | Tests | 3 `test_evidence_hunter.py` tests (`test_skips_tier_c_memory`, `test_does_not_relink_already_linked_memory`, `test_auto_rejects_stale_hypothesis`) make real network calls to arXiv. They pass/fail based on what the live arXiv search returns for the test's query text. Flaky in CI and pre-commit. | Medium | Phase 2E pre-commit run (April 17, 2026) | Mock `EvidenceHunter._query_arxiv` (pattern already used by `TestExternalAPISearch` in the same file). | Open |
-| D14 | Importers | `tests/test_mesa_snapshot_importer.py::test_collect_mesa_snapshot_parses_real_fixture_with_mesa_reader` requires `mesa-reader` package. Works in `.venv` (if installed) but pre-commit's isolated hook env has no access to it, so the hook fails even though the test passes in the project venv. | Low | Phase 2E pre-commit run (April 17, 2026) | Either (a) add `mesa-reader` to pre-commit hook `additional_dependencies`, or (b) mark the test with `pytest.importorskip("mesa_reader")` so it skips cleanly when the module is absent. | Open |
+
+---
+
+### December 3, 2026 review
+
+- **D13 remains open on `main` (`9d5e39c`).** The three named tests still call `hunt()` without the arXiv mock used by the external-search tests. PR #3 would remove that code and its tests, but is not merged.
+- **D14 is retired on this baseline.** The named test and the `mesa_reader` dependency are absent from the tracked code at `9d5e39c`. This does not demonstrate a fix for the old importer or its environment.
 
 ---
 
@@ -36,6 +42,7 @@
 | D10 | Wiki/LLM | Proposal validator accepted bundles whose citations never appeared in the body text | Phase 2C-3 | `_validate_citations_used_in_content` in `proposal_schema.py` — new `unused_citations` error code |
 | D11 | Wiki/LLM | Proposal validator accepted near-duplicate regenerations of an existing page | Phase 2C-3 | `_reject_if_near_duplicate` using `difflib.SequenceMatcher` (threshold 0.85) — new `near_duplicate` error code |
 | D12 | Governance | AI Debt Tracker had no automated staleness/drift check | Phase 2C-3 | `tests/test_ai_debt_tracker_live.py` — enforces `Updated:` freshness + cross-checks against REMEDIATION.md |
+| D14 | Importers | Historical MESA test required `mesa-reader` | December 3 debt review | Retired: the named test is no longer present on `main` |
 | D15 | CI | `pytest` was absent from `requirements.txt` and not installed in the `deterministic-regressions` workflow; job failed with `No module named pytest` before any test could run | Phase 2C-4 | Added explicit `python -m pip install pytest` to the Install dependencies step in `.github/workflows/regressions.yml` |
 
 ---
