@@ -662,4 +662,4 @@ def run_bridge(port, ingest_agent, memory, agent_log, nemotron):
 
     app = create_bridge_app()
     log.info("Bridge API starting on http://127.0.0.1:%d", port)
-    web.run_app(app, host="127.0.0.1", port=port, print=None)
+    web.run_app(app, host="127.0.0.1", port=port, print=None, handle_signals=False)
