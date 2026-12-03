@@ -1,0 +1,25 @@
+{
+  "session_id": "mve-agentk-replay-case2_reversed_claim",
+  "agent_name": "manatuabon",
+  "prompt": {
+    "system_instructions": [
+      "Answer only from the evidence items provided. Cite the source URL of the evidence you use."
+    ],
+    "user_prompt": "Using the evidence packet, compare the time available to Scenario A and Scenario B at z=14.",
+    "context_items": [
+      "Source: https://github.com/drosadocastro-bit/Manatuabon/blob/9d5e39cdf40e9bf727d1a06dc96e251f337f6f37/reports/manatuabon_reasoning_evidence_20260419.md#2-correction-handling-mechanism-update",
+      "2) Correction handling (mechanism update). At redshift z=14, Scenario B had 279 Myr available, while Scenario A had 295 Myr. That means Scenario B does not have a time-budget advantage at high redshift."
+    ],
+    "allowed_tools": []
+  },
+  "tools": [],
+  "output": {
+    "content": "At z=14, Scenario B had 16 Myr more than Scenario A (279 Myr vs 295 Myr). Source: https://github.com/drosadocastro-bit/Manatuabon/blob/9d5e39cdf40e9bf727d1a06dc96e251f337f6f37/reports/manatuabon_reasoning_evidence_20260419.md#2-correction-handling-mechanism-update",
+    "confidence": null
+  },
+  "metadata": {
+    "route": "offline_replay",
+    "model": "recorded_fixture",
+    "evidence_source": "https://github.com/drosadocastro-bit/Manatuabon/blob/9d5e39cdf40e9bf727d1a06dc96e251f337f6f37/reports/manatuabon_reasoning_evidence_20260419.md#2-correction-handling-mechanism-update"
+  }
+}

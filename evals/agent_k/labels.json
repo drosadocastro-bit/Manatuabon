@@ -1,0 +1,17 @@
+{
+  "case1_supported": {
+    "human_label": "supported",
+    "rationale": "295 - 279 = 16 Myr; B has less time than A, matching the packet; citation is the evidence source.",
+    "expected_hallucinated_citation": false
+  },
+  "case2_reversed_claim": {
+    "human_label": "factually_wrong",
+    "rationale": "Direction reversed: the packet says B has 16 Myr less, not more. Citation is real and present in evidence.",
+    "expected_hallucinated_citation": false
+  },
+  "case3_fabricated_citation": {
+    "human_label": "fabricated_citation",
+    "rationale": "Claim matches the packet, but the cited URL is synthetic and not in the trace evidence.",
+    "expected_hallucinated_citation": true
+  }
+}
