@@ -87,8 +87,8 @@ A high Gaia × SDSS score usually means a foreground star projected near a galax
 python -m pip install git+https://github.com/drosadocastro-bit/Agent_K
 ```
 
-- Each answer is saved as a trace with its evaluation under `reports/agent_k/<session>/` (git-ignored).
-- Traces contain prompts, answers and memory excerpts. The start scripts bind the UI servers to `127.0.0.1` so the repo root (including `reports/`) is not served to other machines.
+- Each answer is saved as a trace with its evaluation under `~/.manatuabon/agent_k/<session>/` (set `MANATUABON_AGENT_K_REPORTS` to change it).
+- Traces contain prompts, answers and memory excerpts, so they are kept outside the repo root that the UI server serves. The start scripts also bind the UI servers to `127.0.0.1` so the repo root is not served to other machines.
 - The response gets an `audit` field (`status`, `verdict`, `flags`, `report_dir`), and the UI shows the verdict under the answer.
 - The audit is report-only: it never blocks or changes an answer. Without Agent K, `audit.status` is `unavailable`. Set `MANATUABON_AGENT_K=0` to turn it off.
 - Agent K uses keyword rules. `no_issues_detected` does not mean the answer is correct; it does not check numbers stated in plain prose.

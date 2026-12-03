@@ -1,8 +1,9 @@
 """Report-only Agent K audit of LLM answers.
 
-Each answer is written as an OpenClaw trace under ``reports/agent_k/`` and
-scored with the installed ``agent-k eval-trace`` CLI. The audit never blocks
-or changes an answer; if Agent K is missing or fails, the result says so.
+Each answer is written as an OpenClaw trace under ``~/.manatuabon/agent_k/``
+(outside the project root, which the UI server serves over HTTP) and scored
+with the installed ``agent-k eval-trace`` CLI. The audit never blocks or
+changes an answer; if Agent K is missing or fails, the result says so.
 """
 from __future__ import annotations
 
@@ -16,11 +17,9 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from manatuabon import PROJECT_ROOT
-
 log = logging.getLogger("manatuabon.audit")
 
-REPORTS_DIR = Path(os.environ.get("MANATUABON_AGENT_K_REPORTS") or PROJECT_ROOT / "reports" / "agent_k")
+REPORTS_DIR = Path(os.environ.get("MANATUABON_AGENT_K_REPORTS") or Path.home() / ".manatuabon" / "agent_k")
 TIMEOUT_S = 30
 
 
