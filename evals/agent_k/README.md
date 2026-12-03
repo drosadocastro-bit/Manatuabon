@@ -2,7 +2,7 @@
 
 Three recorded OpenClaw traces replayed through Agent_K's existing `eval-trace` CLI,
 pinned to commit `18dfe91b4f95cfd1875c5982a05e5559735c011b`. Agent_K is not a
-Manatuabon dependency; this directory does not touch the runtime, council or database.
+Manatuabon dependency; this directory does not touch the runtime or database.
 The replay makes no model calls and no network requests.
 
 ## Evidence
