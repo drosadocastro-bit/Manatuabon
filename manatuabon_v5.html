@@ -2823,7 +2823,7 @@ Keep answers incredibly sharp, deeply factual, format beautifully using markdown
 
     let sessionEntries = 0;
 
-    function addMessageToDOM(role, content, source = null, routeReason = null, confidenceInfo = null, sources = []) {
+    function addMessageToDOM(role, content, source = null, routeReason = null, confidenceInfo = null, sources = [], audit = null) {
       const div = document.createElement('div');
       div.className = `message ${role}`;
       div.dataset.lowConfidence = role === 'assistant' && confidenceInfo && typeof confidenceInfo.score === 'number' && confidenceInfo.score < 0.4 ? 'true' : 'false';
@@ -2845,6 +2845,10 @@ Keep answers incredibly sharp, deeply factual, format beautifully using markdown
 
       html += `<div>${formatted}</div>`;
 
+      if (audit && audit.status === 'ok' && role === 'assistant') {
+        const flags = (audit.flags || []).length ? ` · ${escapeHtml(audit.flags.join(', '))}` : '';
+        html += `<div class="route-reason" title="Report-only Agent K audit; keyword rules, not a safety check">Agent K: ${escapeHtml(audit.verdict)}${flags}</div>`;
+      }
       if (routeReason && role === 'assistant') {
         html += `<div class="route-reason">ℹ️ ${escapeHtml(routeReason)}</div>`;
       }
@@ -2989,12 +2993,13 @@ Keep answers incredibly sharp, deeply factual, format beautifully using markdown
         if (state.mode === 'LOCAL' && executeMode === 'CLOUD') displaySource = 'CLOUD_AUTO';
 
         const responseConfidence = responseData?.confidence_details || null;
-        addMessageToDOM('assistant', reply, displaySource, routeInfo.reason, responseConfidence, responseData?.sources || []);
+        addMessageToDOM('assistant', reply, displaySource, routeInfo.reason, responseConfidence, responseData?.sources || [], responseData?.audit || null);
         const assistantMetadata = {
           source: displaySource,
           routeReason: routeInfo.reason,
           confidence: responseConfidence,
-          sources: responseData?.sources || []
+          sources: responseData?.sources || [],
+          audit: responseData?.audit || null
         };
         state.history.push({ role: 'assistant', content: reply, metadata: assistantMetadata });
         
@@ -3249,7 +3254,7 @@ Keep answers incredibly sharp, deeply factual, format beautifully using markdown
           chatHist.forEach(m => {
             const metadata = m.metadata || {};
             const displaySource = m.role === 'assistant' ? (metadata.source || (state.mode === 'CLOUD' ? 'CLOUD_AUTO' : 'LOCAL')) : null;
-            addMessageToDOM(m.role, m.content, displaySource, metadata.routeReason || null, metadata.confidence || null, metadata.sources || []);
+            addMessageToDOM(m.role, m.content, displaySource, metadata.routeReason || null, metadata.confidence || null, metadata.sources || [], metadata.audit || null);
           });
           sessionEntries = chatHist.length;
           document.getElementById('stat-entries').innerText = sessionEntries;

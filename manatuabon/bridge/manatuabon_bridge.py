@@ -12,7 +12,7 @@ Endpoints:
   GET  /agent_log    → last 50 activities
 """
 
-import json, logging
+import asyncio, json, logging
 from pathlib import Path
 from aiohttp import web
 import aiohttp as aiohttp_client
@@ -27,6 +27,7 @@ _nemotron = None
 _start_time = None
 
 from manatuabon import PROJECT_ROOT
+from manatuabon.audit.agent_k import audit_answer
 from manatuabon.schema_constants import (
     CHAT_ACTIVE_MESSAGE_LIMIT,
     CHAT_RECENT_MESSAGE_LIMIT,
@@ -163,18 +164,32 @@ def build_dialogue_query(prompt: str, messages: list | None = None, summaries: l
     return "\n\n".join(sections)
 
 
-def build_agent_context():
+def memory_context_items() -> list[str]:
     memories = _memory.get_memories()
+    return [f"Memory #{m['id']} ({m['timestamp'][:10]}): {m['summary']}" for m in memories[-20:]]
 
-    mem_context = "\n".join(
-        f"Memory #{m['id']} ({m['timestamp'][:10]}): {m['summary']}"
-        for m in memories[-20:]
-    ) if memories else "No agent memories yet."
+
+AGENT_INSTRUCTIONS = (
+    "Answer Danny's question using your memory context. Cite every factual claim you rely on with exact "
+    "memory references in the form [Memory #ID]. If the memory bank is insufficient, say that explicitly "
+    "instead of guessing."
+)
+
+
+async def audit_llm_answer(route: str, model: str, user_prompt: str, answer: str) -> dict:
+    return await asyncio.get_running_loop().run_in_executor(
+        None, audit_answer, route, model, [AGENT_INSTRUCTIONS], user_prompt, memory_context_items(), answer,
+    )
+
+
+def build_agent_context():
+    items = memory_context_items()
+    mem_context = "\n".join(items) if items else "No agent memories yet."
 
 
     system_prompt = f"""You are MANATUABON, an astrophysics intelligence built by Danny from Bayamón, Puerto Rico.
 You have access to a memory bank of archive observations and analyses.
-Answer Danny's question using your memory context. Cite every factual claim you rely on with exact memory references in the form [Memory #ID]. If the memory bank is insufficient, say that explicitly instead of guessing.
+{AGENT_INSTRUCTIONS}
 
 MEMORY BANK (recent):
 {mem_context}"""
@@ -346,12 +361,14 @@ async def handle_query(request):
     referenced = extract_referenced_memories(response_text)
     referenced_memories = _memory.get_memories_by_ids(referenced)
     confidence = build_query_confidence(referenced_memories, response_text)
+    audit = await audit_llm_answer("query", getattr(_nemotron, "model", "local"), query, response_text)
 
     return json_response({
         "answer": response_text,
         "sources": referenced,
         "confidence": confidence["score"],
         "confidence_details": confidence,
+        "audit": audit,
     })
 
 
@@ -519,11 +536,13 @@ async def handle_cloud_query(request):
     referenced = extract_referenced_memories(answer)
     referenced_memories = _memory.get_memories_by_ids(referenced)
     confidence = build_query_confidence(referenced_memories, answer)
+    audit = await audit_llm_answer("cloud_query", anthropic_body["model"], prompt, answer)
     return json_response({
         "answer": answer,
         "sources": referenced,
         "confidence": confidence["score"],
         "confidence_details": confidence,
+        "audit": audit,
         "provider": "anthropic",
         "raw": data,
     })
