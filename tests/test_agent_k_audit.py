@@ -111,3 +111,12 @@ def test_query_response_includes_audit(tmp_path, monkeypatch):
     trace = json.loads((Path(data["audit"]["report_dir"]) / "trace.json").read_text(encoding="utf-8"))
     assert trace["prompt"]["context_items"][0].endswith("MAST snapshot for M87")
     assert "Any JWST data on M87?" in trace["prompt"]["user_prompt"]
+
+
+def test_finds_cli_next_to_python_when_not_on_path(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    monkeypatch.delenv("MANATUABON_AGENT_K_CMD", raising=False)
+    monkeypatch.delenv("MANATUABON_AGENT_K", raising=False)
+    found = agent_k._command()
+    expected = shutil.which("agent-k", path=str(Path(sys.executable).parent))
+    assert found == expected

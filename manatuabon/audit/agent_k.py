@@ -11,6 +11,7 @@ import logging
 import os
 import shutil
 import subprocess
+import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -26,7 +27,8 @@ TIMEOUT_S = 30
 def _command() -> str | None:
     if os.environ.get("MANATUABON_AGENT_K", "1").strip().lower() in {"0", "false", "off"}:
         return None
-    return shutil.which(os.environ.get("MANATUABON_AGENT_K_CMD", "agent-k"))
+    name = os.environ.get("MANATUABON_AGENT_K_CMD", "agent-k")
+    return shutil.which(name) or shutil.which(name, path=str(Path(sys.executable).parent))
 
 
 def build_trace(session_id: str, route: str, model: str, system_instructions: list[str],
