@@ -16,28 +16,22 @@ but **explicitly rejects the "LLM owns everything" framing**. The wiki is a
 ## 1. Architectural invariants (non-negotiable)
 
 1. **The database is the source of truth.** The wiki is a human-readable
-   projection of `memories`, `hypotheses`, `hypothesis_decisions`, and
-   `evidence_requests`. If the DB and the wiki disagree, **the DB wins**.
+   projection of `memories`. If the DB and the wiki disagree, **the DB wins**.
 2. **Links are by canonical ID, not by name.**
    - Memories: `mem:<id>` (e.g. `mem:48291`)
-   - Hypotheses: `hyp:<hypothesis_id>`
-   - Evidence requests: `evr:<id>`
-   - Council decisions: `dec:<hypothesis_id>:<iso-date>`
    - Entities: `entity:<type>/<slug>` (e.g. `entity:pulsar/J0740+6620`)
    Markdown `[[wikilinks]]` are allowed for *readability only* and must sit
    alongside the canonical ID.
 3. **Every claim cites evidence.** A synthesis sentence without at least one
-   `mem:*` or `hyp:*` citation is a lint violation.
+   `mem:*` citation is a lint violation. `hyp:`/`evr:` refs are retired.
 4. **Refuse > Guess.** If no evidence exists for a claim, the LLM must refuse
    to write it. Hand-wavy "best practices" paragraphs are lint violations.
 5. **FORCE_OFFLINE.** The wiki must be fully readable and maintainable without
    network access. No external image hotlinks, no external script tags, no
    implicit web retrieval.
 6. **Append-only log.** `wiki/log.md` is never rewritten, only appended to.
-7. **Human gate on governance changes.** Any edit that would effectively
-   change a hypothesis's status, a council verdict, or a confidence score
-   MUST be rejected by the LLM. Those flow through the council / human, not
-   the wiki.
+7. **Human gate.** Every LLM-drafted edit is a proposal; a human approves
+   it before it lands.
 
 ## 2. Directory layout
 
@@ -58,8 +52,6 @@ wiki/
 │   ├── event/              # GW events, transients
 │   ├── mission/            # instruments / facilities
 │   └── source/             # named astrophysical sources (Sgr A*, Crab, …)
-├── hypotheses/
-│   └── <hypothesis_id>.md  # LLM-rendered mirror of the DB row
 └── lint/
     └── reports/            # WikiLintWorker output (one JSON per run)
 ```
@@ -76,15 +68,14 @@ kind: domain
 domain: sgra
 generated_by: wiki_synthesis_worker
 generated_at: 2026-04-17T12:00:00Z
-top_hypotheses: [hyp_sgra_001, hyp_sgra_007]
 memory_count: 412
 confidence_floor: 0.35
 ---
 ```
 
-Body sections, in order: `Current synthesis`, `Active hypotheses`,
+Body sections, in order: `Current synthesis`,
 `Open questions`, `Recent evidence (last 30 days)`, `Contradictions flagged`.
-Each bullet cites at least one `mem:*` or `hyp:*`.
+Each bullet cites at least one `mem:*`.
 
 ### 3.2 Entity (`wiki/entities/<type>/<slug>.md`)
 
@@ -102,14 +93,7 @@ memory_refs: [mem:12, mem:483, mem:9912]
 ---
 ```
 
-Body: `Summary`, `Key observations`, `Related hypotheses`, `Open questions`.
-
-### 3.3 Hypothesis mirror (`wiki/hypotheses/<hypothesis_id>.md`)
-
-**Regenerated deterministically from the DB.** Hand edits are ignored on the
-next regeneration. Frontmatter mirrors the `hypotheses` row + latest
-`hypothesis_decisions` verdict. LLMs MUST NOT modify these files — only the
-generator does.
+Body: `Summary`, `Key observations`, `Related entities`, `Open questions`.
 
 ### 3.4 `index.md` and `log.md`
 
@@ -117,8 +101,7 @@ generator does.
 - `log.md` — append-only. Every entry starts with:
   `## [YYYY-MM-DD] <event_type> | <title>`
   so `grep "^## \[" wiki/log.md | tail -20` yields a clean timeline.
-  Event types: `ingest`, `lint`, `synthesis`, `hypothesis_update`,
-  `council_decision`, `evidence_request`.
+  Event types: `ingest`, `lint`, `synthesis`.
 
 ## 4. Operations
 
@@ -130,7 +113,7 @@ generator does.
    emits a `structured_wiki_edit_v1` bundle: a list of page paths + diffs +
    citations. No file is touched directly.
 3. The bundle is applied by a dedicated writer only if all citations resolve
-   to real `memory_id`s / `hypothesis_id`s. Unresolved citations → reject.
+   to real `memory_id`s. Unresolved citations → reject.
 4. An entry is appended to `log.md`.
 
 ### 4.2 Query (wiki-side)
@@ -139,7 +122,7 @@ An LLM answering a user question should:
 
 1. Read `wiki/index.md` first.
 2. Drill into relevant domain page(s).
-3. Drill into entity and hypothesis pages referenced by those.
+3. Drill into entity pages referenced by those.
 4. If the answer is new and valuable, **propose** a new entity / concept
    page — do not create one silently. Proposal is a lint-report entry.
 
@@ -149,16 +132,11 @@ An LLM answering a user question should:
 `wiki/lint/reports/<timestamp>.json` plus an append to `log.md`. Checks
 (implemented incrementally):
 
-- **Orphan active hypotheses** — `status IN (active, proposed)` with zero
-  supporting memories. Emits `evidence_request` bundles.
-- **Stale confidence** — hypothesis not touched by `confidence_history` in
-  N days.
-- **Uncited claims** — sentences in domain/entity pages with no `mem:*` /
-  `hyp:*` citation.
-- **Broken ID links** — `mem:*` or `hyp:*` not present in DB.
+- **Uncited claims** — sentences in domain/entity pages with no `mem:*`
+  citation.
+- **Broken ID links** — `mem:*` not present in DB.
 - **Orphan pages** — pages in `wiki/` not referenced by `index.md`.
-- **Stale mirrors** — `wiki/hypotheses/<id>.md` whose frontmatter disagrees
-  with the `hypotheses` row.
+
 
 Lint is **read-only** against the wiki on disk. It never auto-fixes.
 
@@ -167,12 +145,11 @@ Lint is **read-only** against the wiki on disk. It never auto-fixes.
 An agent editing the wiki MUST refuse and emit a refusal line when:
 
 - Asked to write a claim with no retrievable evidence.
-- Asked to modify `wiki/hypotheses/*` directly.
 - Asked to modify `wiki/index.md` or `wiki/log.md` directly (they are
   generated / append-only by workers).
 - Asked to silently delete pages or citations.
 - Asked to cross a domain boundary without the router's approval.
-- Asked to fabricate a `memory_id` or `hypothesis_id`.
+- Asked to fabricate a `memory_id`.
 
 Refusal format in chat:
 

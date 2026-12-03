@@ -5,8 +5,7 @@
 4.1 × 10⁶ M☉ supermassive black hole at the dynamical center of the Milky Way.
 
 > This page is **human-authored**. Agents MUST NOT rewrite it. Add new
-> evidence via `mem:` refs from ingested snapshots; add new questions via
-> `hyp:` refs. See [../AGENTS.md](../AGENTS.md) §3.
+> evidence via `mem:` refs from ingested snapshots. See [../AGENTS.md](../AGENTS.md) §3.
 
 ---
 
@@ -21,7 +20,7 @@ event-horizon-scale structure has been directly imaged (EHT 2022). It is the
 - Flaring, quasi-periodic variability at IR / X-ray / submm wavelengths
 - Orbital dynamics of the S-star cluster and G-objects
 
-Any hypothesis in the observatory that cites `sgra` should be interpreted
+Any analysis in the observatory that cites `sgra` should be interpreted
 against this low-accretion-rate, radiatively-inefficient regime — not a
 luminous AGN template.
 
@@ -43,9 +42,7 @@ should tag `domain="sgra"` so they show up in the index cross-reference.
 
 ## 3. Open questions tracked here
 
-New council hypotheses tagged `sgra` are auto-indexed in
-[../index.md](../index.md) under the "By Hypothesis" section. This page
-collects the **long-running scientific questions** that the observatory
+This page collects the **long-running scientific questions** that the observatory
 treats as durable framing — not specific, testable hypotheses.
 
 - What sets the duty cycle and energy spectrum of Sgr A\* flares?
@@ -64,9 +61,6 @@ the cleanest proposed probe of the central potential.
 
 - Event ingest pipeline: `manatuabon/importers/maxi_snapshot_importer.py`
   and `manatuabon/importers/fermi_snapshot_importer.py`
-- Council review domain weight: see `hypothesis_council.py` config
-- Confidence history for `sgra`-tagged hypotheses feeds the wiki lint
-  `stale_confidence` check (default 30-day threshold)
 
 ---
 

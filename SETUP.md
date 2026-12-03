@@ -59,14 +59,13 @@ This now initializes the database before starting the UI, bridge, and workers.
 - Bridge startup and `/status`
 - `/api/chat` persistence
 - `/query` with LM Studio active
-- `/ingest` with LM Studio active
-- Hypothesis council initialization with local MiniLM embeddings
+- `/ingest` (no LLM)
 - Worker import readiness for MAST, ALMA, and HEASARC via `astroquery`
 
 ## Known runtime expectations
 
-- If LM Studio is not running, Nemotron-backed query and ingest paths will degrade or fail.
-- The council can initialize locally, but cloud judge fallback still requires `ANTHROPIC_API_KEY`.
+- If LM Studio is not running, Nemotron-backed query and chat paths will fail. Ingest does not use an LLM.
+- Cloud queries (`/cloud/query`) require `ANTHROPIC_API_KEY`.
 - `start_manatuabon.ps1` launches long-running processes in separate windows; closing those windows stops the services.
 
 ## Manual commands
@@ -74,7 +73,7 @@ This now initializes the database before starting the UI, bridge, and workers.
 Run the agent directly:
 
 ```powershell
-.\.venv\Scripts\python.exe .\manatuabon_agent.py --watch "d:\Manatuabon\renders" --inbox "d:\Manatuabon\inbox" --port 7777 --consolidate-every 30
+.\.venv\Scripts\python.exe -m manatuabon --watch "d:\Manatuabon\renders" --inbox "d:\Manatuabon\inbox" --port 7777
 ```
 
 Run the radio worker directly:

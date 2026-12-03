@@ -1,5 +1,7 @@
 # MANATUABON — Change Policy
 
+> **December 2026:** the hypothesis engine (LLM ingest linking, council, revision loop, confidence decay, evidence requests) was removed. Sections about hypotheses and the council are historical.
+
 **Status:** Active companion to [GOVERNANCE.md](GOVERNANCE.md)  
 **Effective:** April 3, 2026  
 **Purpose:** Define how sensitive changes should be made without over-administering the repo.

@@ -1,6 +1,6 @@
 # ADR-009: Contamination Flags (Epistemic Doubt — Evidence Quality)
 
-**Status:** Accepted  
+**Status:** Superseded (December 2026): the hypothesis engine, including this component, was removed. Kept as a historical record.  
 **Date:** April 13, 2026  
 **Authors:** Danny + Nova  
 **Supersedes:** None  
