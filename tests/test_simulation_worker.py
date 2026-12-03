@@ -8,11 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from simulation_worker import (
+from manatuabon.workers.simulation_worker import (
     _classify,
     build_bundle,
     engine_accretion_physics,
-    engine_bayesian_update,
     engine_orbital_confinement,
     engine_pulsar_glitch_stress,
     SimulationWorker,
@@ -41,9 +40,6 @@ class TestKeywordClassifier:
 
     def test_pulsar_vela(self):
         assert _classify("Vela glitch prediction") == "pulsar_glitch_stress"
-
-    def test_bayesian_posterior(self):
-        assert _classify("Bayesian posterior update") == "bayesian_update"
 
     def test_unknown_unrelated(self):
         assert _classify("random unrelated text") == "unknown"
@@ -96,13 +92,6 @@ class TestOrbitalConfinement:
     def test_predictions_have_falsification_key(self):
         for p in self.r["testable_predictions"]:
             assert "falsification" in p, f"Missing falsification in: {p['prediction'][:40]}"
-
-    def test_at_least_3_council_revisions(self):
-        assert len(self.r["council_revisions_addressed"]) >= 3
-
-    def test_revised_hypothesis_non_empty(self):
-        assert len(self.r.get("revised_hypothesis", "")) > 50
-
 
 # -- Engine: accretion_physics -------------------------------------------------
 
@@ -173,39 +162,6 @@ class TestPulsarGlitchStress:
 # -- Engine: bayesian_update ---------------------------------------------------
 
 
-class TestBayesianUpdate:
-    def test_supporting_evidence_raises_confidence(self):
-        r = engine_bayesian_update({
-            "prior_confidence": 0.5,
-            "evidence_reliability": 0.8,
-            "evidence_supports": True,
-            "n_supporting_items": 2,
-            "n_challenging_items": 0,
-        })
-        assert r["results"]["posterior_confidence"] > 0.5
-        assert r["results"]["direction"] == "supported"
-
-    def test_challenging_evidence_lowers_confidence(self):
-        r = engine_bayesian_update({
-            "prior_confidence": 0.7,
-            "evidence_reliability": 0.75,
-            "evidence_supports": False,
-            "n_supporting_items": 0,
-            "n_challenging_items": 2,
-        })
-        assert r["results"]["posterior_confidence"] < 0.7
-        assert r["results"]["direction"] == "challenged"
-
-    def test_posterior_clamped_upper_bound(self):
-        r = engine_bayesian_update({
-            "prior_confidence": 0.99,
-            "evidence_reliability": 0.99,
-            "n_supporting_items": 10,
-            "n_challenging_items": 0,
-        })
-        assert r["results"]["posterior_confidence"] <= 0.99
-
-
 # -- Bundle builder ------------------------------------------------------------
 
 
@@ -224,9 +180,6 @@ class TestBuildBundle:
 
     def test_significance_range(self):
         assert 0.0 <= self.bundle["significance"] <= 1.0
-
-    def test_supports_hypothesis(self):
-        assert self.bundle["supports_hypothesis"] == "H3"
 
     def test_domain_tags_is_list(self):
         assert isinstance(self.bundle["domain_tags"], list)
@@ -254,7 +207,7 @@ class TestSimulationWorkerOffline:
     def test_run_named_creates_bundle_in_inbox(self, tmp_path):
         inbox = tmp_path / "inbox"
         worker = SimulationWorker(db_path=tmp_path / "test.db", inbox_path=inbox)
-        worker.run_named("orbital_confinement", hypothesis_id="H3")
+        worker.run_named("orbital_confinement")
 
         bundles = list(inbox.glob("simulation_bundle_orbital_confinement_*.json"))
         assert len(bundles) == 1, f"found {len(bundles)}"
@@ -262,7 +215,7 @@ class TestSimulationWorkerOffline:
         with open(bundles[0], encoding="utf-8") as f:
             b = json.load(f)
         assert b.get("manatuabon_schema") == "structured_ingest_v1"
-        assert b.get("supports_hypothesis") == "H3"
+        assert "supports_hypothesis" not in b
 
 
 # -- dispatch routing ----------------------------------------------------------
@@ -287,8 +240,3 @@ class TestDispatchRouting:
         result = worker.dispatch(task)
         assert result is not None and result.get("sim_type") == "accretion_physics"
 
-    def test_bayesian_dispatch(self, tmp_path):
-        worker = SimulationWorker(db_path=tmp_path / "t.db", inbox_path=tmp_path / "inbox")
-        task = {"id": "R1", "name": "Bayesian confidence posterior update", "hypothesis_id": None, "parameters": "{}"}
-        result = worker.dispatch(task)
-        assert result is not None and result.get("sim_type") == "bayesian_update"

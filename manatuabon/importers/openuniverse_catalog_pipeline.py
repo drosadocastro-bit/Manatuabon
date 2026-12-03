@@ -6,7 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
-from cross_survey_catalog_anomaly_worker import (
+from manatuabon.importers.anomaly.cross_survey_catalog_anomaly_worker import (
     build_cross_survey_catalog_bundle,
     build_cross_survey_catalog_profile,
     ingest_cross_survey_catalog_bundle,
@@ -14,7 +14,7 @@ from cross_survey_catalog_anomaly_worker import (
     normalize_catalog_rows,
     write_cross_survey_catalog_files,
 )
-from openuniverse_catalog_normalizer import write_normalized_catalog_files
+from manatuabon.importers.openuniverse_catalog_normalizer import write_normalized_catalog_files
 
 
 def _normalize_export(

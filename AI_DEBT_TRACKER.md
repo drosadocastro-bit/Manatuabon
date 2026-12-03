@@ -1,7 +1,7 @@
 # Manatuabon — AI Debt Tracker (Live)
 
 **Status:** Active  
-**Updated:** December 3, 2026 (main-branch debt review)
+**Updated:** December 3, 2026 (hypothesis engine removed)  
 **Purpose:** Continuous tracking of emerging AI debt during development
 
 ---
@@ -10,14 +10,13 @@
 
 | ID | Area | Description | Severity | Detected In | Action | Status |
 |----|------|------------|----------|-------------|--------|--------|
-| D13 | Tests | 3 `test_evidence_hunter.py` tests (`test_skips_tier_c_memory`, `test_does_not_relink_already_linked_memory`, `test_auto_rejects_stale_hypothesis`) make real network calls to arXiv. They pass/fail based on what the live arXiv search returns for the test's query text. Flaky in CI and pre-commit. | Medium | Phase 2E pre-commit run (April 17, 2026) | Mock `EvidenceHunter._query_arxiv` (pattern already used by `TestExternalAPISearch` in the same file). | Open |
 
 ---
 
-### December 3, 2026 review
+### December 3 debt review
 
-- **D13 remains open on `main` (`9d5e39c`).** The three named tests still call `hunt()` without the arXiv mock used by the external-search tests. PR #3 would remove that code and its tests, but is not merged.
-- **D14 is retired on this baseline.** The named test and the `mesa_reader` dependency are absent from the tracked code at `9d5e39c`. This does not demonstrate a fix for the old importer or its environment.
+- **D13 remains closed:** PR #3 removed the evidence hunter and the three tests that made live arXiv calls.
+- **D14 is retired:** the MESA test and `mesa_reader` dependency are absent from `main` (`b415025`). This does not establish that the historical environment issue was fixed.
 
 ---
 
@@ -33,7 +32,8 @@
 | D6 | Prompts | Copilot instructions stale, no skills | Phase 22 | 5 skills + updated instructions |
 | D7 | Bridge | Mixed error response shapes | Phase 21 | ADR-006 + `error_response()` envelope |
 | D8 | Importers | 15+ importers duplicating parse/bundle/ingest | Phase 25 | `base_snapshot_importer.py` + `base_anomaly_detector.py` |
-| D1.3 | Tests | No integration test: ingest → council → decision | Phase 32 | `test_integration_ingest_council.py` — 11 tests covering full flow |
+| D1.3 | Tests | No integration test: ingest → council → decision | Phase 32 | `test_integration_ingest_council.py` — 11 tests covering full flow (removed with the hypothesis engine) |
+| D13 | Tests | `test_evidence_hunter.py` made live arXiv calls | Hypothesis engine removal | Evidence hunter and its tests deleted |
 | D9 | MCP | MCP server is read-only — no write tools | Phase 32 | 4 write tools: review_link_proposal, review_evidence_request, override_hypothesis_decision, submit_evidence |
 | D1.2 | Tests | No shared test fixtures (`conftest.py` is path-setup only) | Phase 33 | Expanded `conftest.py` with 8 fixtures/classes; refactored 8 test files to use shared doubles |
 | D1.4 | Tests | `open()` calls without `encoding="utf-8"` on Windows | Phase 33 | AST audit of all `.py` files; fixed `agent_worker.py` and `mission_worker.py` |
@@ -42,7 +42,7 @@
 | D10 | Wiki/LLM | Proposal validator accepted bundles whose citations never appeared in the body text | Phase 2C-3 | `_validate_citations_used_in_content` in `proposal_schema.py` — new `unused_citations` error code |
 | D11 | Wiki/LLM | Proposal validator accepted near-duplicate regenerations of an existing page | Phase 2C-3 | `_reject_if_near_duplicate` using `difflib.SequenceMatcher` (threshold 0.85) — new `near_duplicate` error code |
 | D12 | Governance | AI Debt Tracker had no automated staleness/drift check | Phase 2C-3 | `tests/test_ai_debt_tracker_live.py` — enforces `Updated:` freshness + cross-checks against REMEDIATION.md |
-| D14 | Importers | Historical MESA test required `mesa-reader` | December 3 debt review | Retired: the named test is no longer present on `main` |
+| D14 | Importers | Historical MESA test required `mesa-reader` | December 3 debt review | Retired: the named test is no longer tracked on `main` |
 | D15 | CI | `pytest` was absent from `requirements.txt` and not installed in the `deterministic-regressions` workflow; job failed with `No module named pytest` before any test could run | Phase 2C-4 | Added explicit `python -m pip install pytest` to the Install dependencies step in `.github/workflows/regressions.yml` |
 
 ---

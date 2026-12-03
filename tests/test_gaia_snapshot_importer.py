@@ -1,14 +1,14 @@
 import tempfile
 from pathlib import Path
 
-from db_init import ensure_runtime_db
-from gaia_snapshot_importer import (
+from manatuabon.db.db_init import ensure_runtime_db
+from manatuabon.importers.gaia_snapshot_importer import (
     build_gaia_snapshot_bundle,
     collect_gaia_snapshot,
     ingest_gaia_bundle,
     write_gaia_snapshot_files,
 )
-from manatuabon_agent import MemoryManager
+from manatuabon.core.memory_manager import MemoryManager
 
 
 GAIA_RESPONSE = {
@@ -66,7 +66,7 @@ def test_direct_gaia_bundle_ingest_populates_runtime_db_without_auto_hypothesis(
         max_results=25,
         fetcher=fake_fetcher,
     )
-    bundle = build_gaia_snapshot_bundle(snapshot, allow_new_hypothesis=False)
+    bundle = build_gaia_snapshot_bundle(snapshot)
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
         tmp_path = Path(tmpdir)
@@ -79,15 +79,13 @@ def test_direct_gaia_bundle_ingest_populates_runtime_db_without_auto_hypothesis(
 
         memory = MemoryManager(db_path)
         memories = memory.get_memories()
-        hypotheses = memory.get_all_hypotheses(normalized=True)
         del memory
 
         assert agent_log_path.exists(), agent_log_path
         assert result is not None, result
         assert result["id"] == 1, result
-        assert result.get("hypothesis_generated") is None, result
+        assert "hypothesis_generated" not in result, result
         assert any(item["summary"].startswith("Structured Gaia snapshot bundle") for item in memories), memories
-        assert not any(hypothesis["id"].startswith("AUTO-") for hypothesis in hypotheses), hypotheses
 
 
 def main():

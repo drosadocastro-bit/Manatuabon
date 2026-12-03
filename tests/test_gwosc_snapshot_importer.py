@@ -1,9 +1,9 @@
 import tempfile
 from pathlib import Path
 
-from db_init import ensure_runtime_db
-from manatuabon_agent import MemoryManager
-from gwosc_snapshot_importer import (
+from manatuabon.db.db_init import ensure_runtime_db
+from manatuabon.core.memory_manager import MemoryManager
+from manatuabon.importers.gwosc_snapshot_importer import (
     build_gwosc_snapshot_bundle,
     collect_gwosc_event_version_snapshot,
     extract_event_version_id,
@@ -77,7 +77,7 @@ def test_collect_gwosc_event_version_snapshot_captures_related_metadata():
 
 def test_direct_gwosc_bundle_ingest_populates_runtime_db():
     snapshot = collect_gwosc_event_version_snapshot("GW241110_124123-v1", fetcher=fake_fetcher)
-    bundle = build_gwosc_snapshot_bundle(snapshot, hypothesis_focus="GW release review")
+    bundle = build_gwosc_snapshot_bundle(snapshot)
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
         tmp_path = Path(tmpdir)
@@ -90,7 +90,6 @@ def test_direct_gwosc_bundle_ingest_populates_runtime_db():
 
         memory = MemoryManager(db_path)
         memories = memory.get_memories()
-        hypotheses = memory.get_all_hypotheses(normalized=True)
         del memory
 
         assert agent_log_path.exists(), agent_log_path
@@ -98,14 +97,13 @@ def test_direct_gwosc_bundle_ingest_populates_runtime_db():
     assert result is not None, result
     assert result["id"] == 1, result
     assert any(item["summary"].startswith("Structured GWOSC snapshot bundle") for item in memories), memories
-    assert any(hypothesis["id"] == "AUTO-1" for hypothesis in hypotheses), hypotheses
 
 
 def test_evidence_only_gwosc_bundle_skips_auto_hypothesis_generation():
     snapshot = collect_gwosc_event_version_snapshot("GW241110_124123-v1", fetcher=fake_fetcher)
-    bundle = build_gwosc_snapshot_bundle(snapshot, allow_new_hypothesis=False)
+    bundle = build_gwosc_snapshot_bundle(snapshot)
 
-    assert bundle["new_hypothesis"] is None, bundle
+    assert "new_hypothesis" not in bundle, bundle
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
         tmp_path = Path(tmpdir)
@@ -117,12 +115,10 @@ def test_evidence_only_gwosc_bundle_skips_auto_hypothesis_generation():
         result = ingest_gwosc_bundle(bundle_json, db_path=db_path, agent_log_path=agent_log_path)
 
         memory = MemoryManager(db_path)
-        hypotheses = memory.get_all_hypotheses(normalized=True)
         del memory
 
     assert result is not None, result
-    assert result.get("hypothesis_generated") is None, result
-    assert not any(hypothesis["id"].startswith("AUTO-") for hypothesis in hypotheses), hypotheses
+    assert "hypothesis_generated" not in result, result
 
 
 def main():

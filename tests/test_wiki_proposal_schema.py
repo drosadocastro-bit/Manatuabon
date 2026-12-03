@@ -55,10 +55,9 @@ def _good_bundle(**overrides) -> dict:
         "proposal_id": "prop_test_1",
         "target_path": "domains/sgra.md",
         "operation": OP_REPLACE,
-        "new_content": "new body citing mem:1 and hyp:H-REAL",
+        "new_content": "new body citing mem:1",
         "citations": [
             {"kind": "mem", "id": 1},
-            {"kind": "hyp", "id": "H-REAL"},
         ],
         "rationale": "because evidence",
         "generator": "wiki_synthesis_worker",
@@ -74,7 +73,7 @@ def test_validate_accepts_well_formed_replace(db_path, wiki_path):
     proposal = validate_proposal(_good_bundle(), wiki_path=wiki_path, db_path=db_path)
     assert proposal.operation == OP_REPLACE
     assert proposal.relative_target == "domains/sgra.md"
-    assert proposal.citations == (("mem", "1"), ("hyp", "H-REAL"))
+    assert proposal.citations == (("mem", "1"),)
 
 
 def test_validate_accepts_append_section(db_path, wiki_path):
@@ -182,12 +181,11 @@ def test_citation_to_nonexistent_mem_refused(db_path, wiki_path):
     assert exc.value.code == "unresolved_citation_mem"
 
 
-def test_citation_to_nonexistent_hyp_refused(db_path, wiki_path):
-    bundle = _good_bundle(citations=[{"kind": "hyp", "id": "H-GHOST"}],
-                          new_content="no refs")
+def test_hyp_citation_kind_refused(db_path, wiki_path):
+    bundle = _good_bundle(citations=[{"kind": "hyp", "id": "H-REAL"}])
     with pytest.raises(ProposalError) as exc:
         validate_proposal(bundle, wiki_path=wiki_path, db_path=db_path)
-    assert exc.value.code == "unresolved_citation_hyp"
+    assert exc.value.code == "bad_citation_kind"
 
 
 def test_unknown_citation_kind_refused(db_path, wiki_path):
@@ -206,13 +204,11 @@ def test_content_ref_to_nonexistent_mem_refused(db_path, wiki_path):
     assert exc.value.code == "unresolved_content_mem"
 
 
-def test_content_ref_to_nonexistent_hyp_refused(db_path, wiki_path):
-    bundle = _good_bundle(
-        new_content="hyp:H-REAL is fine but hyp:H-NOPE is not",
-    )
+def test_content_hyp_ref_refused(db_path, wiki_path):
+    bundle = _good_bundle(new_content="mem:1 relates to hyp:H-REAL")
     with pytest.raises(ProposalError) as exc:
         validate_proposal(bundle, wiki_path=wiki_path, db_path=db_path)
-    assert exc.value.code == "unresolved_content_hyp"
+    assert exc.value.code == "retired_ref_kind"
 
 
 # ── size limits ────────────────────────────────────────────────────
@@ -244,7 +240,7 @@ def test_load_bad_json_raises(tmp_path: Path):
 # ── Phase 2C-3: in-text citation enforcement ──────────────────────
 
 def test_rejects_when_no_citation_appears_in_body(db_path, wiki_path):
-    """Citations must ground the body text — no `mem:`/`hyp:` tokens → refuse."""
+    """Citations must ground the body text — no `mem:` tokens → refuse."""
     bundle = _good_bundle(
         new_content="Generic prose with no canonical references at all.",
         citations=[{"kind": "mem", "id": 1}],
@@ -259,8 +255,8 @@ def test_accepts_when_at_least_one_citation_appears_in_body(db_path, wiki_path):
     bundle = _good_bundle(
         new_content="Only mem:1 is mentioned in the body text.",
         citations=[
-            {"kind": "mem", "id": 1},        # appears
-            {"kind": "hyp", "id": "H-REAL"},  # supporting context only
+            {"kind": "mem", "id": 1},  # appears
+            {"kind": "mem", "id": 2},  # supporting context only
         ],
     )
     # Should not raise.
@@ -275,13 +271,13 @@ def test_rejects_near_duplicate_replace(db_path, wiki_path):
     target = wiki_path / "domains" / "sgra.md"
     original = (
         "# Sgr A*\n\nThe supermassive black hole at the galactic center. "
-        "Flares observed by Chandra. See mem:1 for details. hyp:H-REAL.\n"
+        "Flares observed by Chandra. See mem:1 for details.\n"
     )
     target.write_text(original, encoding="utf-8")
     # Trivially reworded — same structure, same content. Ratio > 0.85.
     near_dup = (
         "# Sgr A*\n\nThe supermassive black hole at the galactic center. "
-        "Flares observed by Chandra. See mem:1 for detail. hyp:H-REAL.\n"
+        "Flares observed by Chandra. See mem:1 for detail.\n"
     )
     bundle = _good_bundle(new_content=near_dup)
     with pytest.raises(ProposalError) as exc:
@@ -301,7 +297,7 @@ def test_accepts_substantially_new_replace(db_path, wiki_path):
         "Multi-wavelength monitoring from Chandra, NuSTAR and the EHT "
         "consortium shows a quiescent thermal floor punctuated by bright "
         "flares on ~hour timescales. The accretion rate inferred from "
-        "Faraday rotation is << Eddington. Evidence: mem:1 and hyp:H-REAL. "
+        "Faraday rotation is << Eddington. Evidence: mem:1. "
         "Open questions: flare mechanism, duty cycle, G-object survival.\n"
     ))
     proposal = validate_proposal(bundle, wiki_path=wiki_path, db_path=db_path)
@@ -312,7 +308,7 @@ def test_near_duplicate_skipped_for_append_section(db_path, wiki_path):
     """append_section is always additive — duplicate check shouldn't fire."""
     target = wiki_path / "domains" / "sgra.md"
     body = (
-        "# Sgr A*\n\nThe supermassive black hole. See mem:1 and hyp:H-REAL.\n"
+        "# Sgr A*\n\nThe supermassive black hole. See mem:1.\n"
     )
     target.write_text(body, encoding="utf-8")
     bundle = _good_bundle(
@@ -329,7 +325,7 @@ def test_near_duplicate_skipped_when_target_missing(db_path, wiki_path):
     """First-write replace (target does not yet exist) must not be blocked."""
     bundle = _good_bundle(
         target_path="domains/brand_new.md",
-        new_content="# Brand new\n\nFirst draft, mem:1, hyp:H-REAL.\n",
+        new_content="# Brand new\n\nFirst draft, mem:1.\n",
     )
     proposal = validate_proposal(bundle, wiki_path=wiki_path, db_path=db_path)
     assert proposal.relative_target == "domains/brand_new.md"

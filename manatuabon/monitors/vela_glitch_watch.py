@@ -141,7 +141,6 @@ def make_bundle(
         "entities":           [VELA_PULSAR_NAME, "Vela pulsar", "glitch"],
         "significance":       significance,
         "domain_tags":        ["pulsar", "vela", "neutron_star", "glitch", "timing"],
-        "supports_hypothesis": None,
         "structured_evidence": {
             "verdict":               verdict,
             "glitch_epoch":          glitch_epoch,

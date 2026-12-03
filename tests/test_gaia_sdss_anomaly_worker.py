@@ -1,16 +1,16 @@
 import tempfile
 from pathlib import Path
 
-from db_init import ensure_runtime_db
-from gaia_sdss_anomaly_worker import (
+from manatuabon.db.db_init import ensure_runtime_db
+from manatuabon.importers.anomaly.gaia_sdss_anomaly_worker import (
     build_gaia_sdss_anomaly_bundle,
     build_gaia_sdss_anomaly_profile,
     ingest_gaia_sdss_bundle,
     write_gaia_sdss_anomaly_files,
 )
-from gaia_snapshot_importer import build_gaia_snapshot_bundle, write_gaia_snapshot_files
-from manatuabon_agent import MemoryManager
-from sdss_snapshot_importer import build_sdss_snapshot_bundle, write_sdss_snapshot_files
+from manatuabon.importers.gaia_snapshot_importer import build_gaia_snapshot_bundle, write_gaia_snapshot_files
+from manatuabon.core.memory_manager import MemoryManager
+from manatuabon.importers.sdss_snapshot_importer import build_sdss_snapshot_bundle, write_sdss_snapshot_files
 
 
 GAIA_SNAPSHOT = {
@@ -115,8 +115,8 @@ SDSS_SNAPSHOT = {
 
 
 def test_build_gaia_sdss_profile_detects_high_priority_candidate():
-    gaia_bundle = build_gaia_snapshot_bundle(GAIA_SNAPSHOT, allow_new_hypothesis=False)
-    sdss_bundle = build_sdss_snapshot_bundle(SDSS_SNAPSHOT, allow_new_hypothesis=False)
+    gaia_bundle = build_gaia_snapshot_bundle(GAIA_SNAPSHOT)
+    sdss_bundle = build_sdss_snapshot_bundle(SDSS_SNAPSHOT)
 
     profile = build_gaia_sdss_anomaly_profile(
         gaia_bundle,
@@ -140,8 +140,8 @@ def test_build_gaia_sdss_profile_detects_high_priority_candidate():
 
 
 def test_direct_gaia_sdss_bundle_ingest_populates_runtime_db_without_auto_hypothesis():
-    gaia_bundle = build_gaia_snapshot_bundle(GAIA_SNAPSHOT, allow_new_hypothesis=False)
-    sdss_bundle = build_sdss_snapshot_bundle(SDSS_SNAPSHOT, allow_new_hypothesis=False)
+    gaia_bundle = build_gaia_snapshot_bundle(GAIA_SNAPSHOT)
+    sdss_bundle = build_sdss_snapshot_bundle(SDSS_SNAPSHOT)
     profile = build_gaia_sdss_anomaly_profile(
         gaia_bundle,
         sdss_bundle,
@@ -167,15 +167,13 @@ def test_direct_gaia_sdss_bundle_ingest_populates_runtime_db_without_auto_hypoth
 
         memory = MemoryManager(db_path)
         memories = memory.get_memories()
-        hypotheses = memory.get_all_hypotheses(normalized=True)
         del memory
 
         assert agent_log_path.exists(), agent_log_path
         assert result is not None, result
         assert result["id"] == 1, result
-        assert result.get("hypothesis_generated") is None, result
+        assert "hypothesis_generated" not in result, result
         assert any(item["summary"].startswith("Gaia x SDSS anomaly profile") for item in memories), memories
-        assert not any(hypothesis["id"].startswith("AUTO-") for hypothesis in hypotheses), hypotheses
 
 
 def main():

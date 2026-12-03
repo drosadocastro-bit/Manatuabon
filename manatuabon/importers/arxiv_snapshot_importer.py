@@ -16,7 +16,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from manatuabon.importers.base_snapshot_importer import (
-    StructuredBundleOnlyNemotron,
     iso_timestamp,
     sanitize_filename,
     write_snapshot_files,
@@ -259,10 +258,6 @@ def fetch_arxiv_snapshot(
 
 def build_arxiv_snapshot_bundle(
     snapshot: dict,
-    *,
-    supports_hypothesis: str | None = None,
-    hypothesis_focus: str | None = None,
-    allow_new_hypothesis: bool = True,
 ) -> dict:
     entries = snapshot.get("entries", [])
     primary_categories = sorted({entry.get("primary_category") for entry in entries if entry.get("primary_category")})
@@ -317,8 +312,6 @@ def build_arxiv_snapshot_bundle(
         "topics": ["arXiv literature", "metadata snapshot", *(primary_categories[:5])],
         "anomalies": anomalies,
         "significance": significance,
-        "supports_hypothesis": supports_hypothesis,
-        "challenges_hypothesis": None,
         "domain_tags": sorted(set(domain_tags)),
         "source_catalogs": ["arXiv API", "https://info.arxiv.org/help/api/index.html"],
         "target": {
@@ -327,21 +320,7 @@ def build_arxiv_snapshot_bundle(
             "category": primary_categories[0] if primary_categories else None,
         },
         "structured_evidence": structured_evidence,
-        "new_hypothesis": None if (supports_hypothesis or not allow_new_hypothesis) else {
-            "title": f"arXiv snapshot: {summary_target}",
-            "body": " ".join([
-                summary,
-                f"The snapshot includes {len(entries)} paper(s) across categories {', '.join(primary_categories[:5]) or 'unspecified'}.",
-                "Use it as evidence discovery material rather than autonomous acceptance.",
-            ]),
-            "confidence": 0.58,
-            "predictions": [
-                "Subsequent literature snapshots for the same query should either stabilize the topic cluster or reveal contradicting categories and abstracts.",
-                "Exact-id snapshots should remain reproducible for the same versioned arXiv identifiers.",
-            ],
-        },
         "manatuabon_context": {
-            "hypothesis_focus": hypothesis_focus,
             "acknowledgement": ARXIV_ACKNOWLEDGEMENT,
             "raw_pages": [page["canonical_url"] for page in snapshot.get("raw_pages", [])],
         },
@@ -384,9 +363,6 @@ def main() -> int:
     label = args.query or (id_list[0] if id_list else "arxiv")
     bundle = build_arxiv_snapshot_bundle(
         snapshot,
-        supports_hypothesis=args.supports_hypothesis,
-        hypothesis_focus=args.hypothesis_focus,
-        allow_new_hypothesis=not args.evidence_only,
     )
     raw_path, bundle_json, bundle_md = write_arxiv_snapshot_files(snapshot, bundle, Path(args.inbox), label)
     print(f"Raw snapshot written: {raw_path}")
@@ -400,9 +376,6 @@ def main() -> int:
         )
         print(f"Ingested memory #{ingested['id']} into DB: {Path(args.db)}")
         print(f"Ingest summary: {ingested['summary']}")
-        generated = ingested.get("hypothesis_generated") or {}
-        if generated.get("id") and generated.get("title"):
-            print(f"Generated hypothesis: {generated['id']} - {generated['title']}")
     return 0
 
 

@@ -1,9 +1,9 @@
 import tempfile
 from pathlib import Path
 
-from db_init import ensure_runtime_db
-from manatuabon_agent import MemoryManager
-from panstarrs_snapshot_importer import (
+from manatuabon.db.db_init import ensure_runtime_db
+from manatuabon.core.memory_manager import MemoryManager
+from manatuabon.importers.panstarrs_snapshot_importer import (
     build_panstarrs_snapshot_bundle,
     collect_panstarrs_snapshot,
     ingest_panstarrs_bundle,
@@ -158,7 +158,7 @@ def test_direct_panstarrs_bundle_ingest_populates_runtime_db_without_auto_hypoth
         min_detections=1,
         fetcher=fake_fetcher,
     )
-    bundle = build_panstarrs_snapshot_bundle(snapshot, allow_new_hypothesis=False)
+    bundle = build_panstarrs_snapshot_bundle(snapshot)
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
         tmp_path = Path(tmpdir)
@@ -171,15 +171,13 @@ def test_direct_panstarrs_bundle_ingest_populates_runtime_db_without_auto_hypoth
 
         memory = MemoryManager(db_path)
         memories = memory.get_memories()
-        hypotheses = memory.get_all_hypotheses(normalized=True)
         del memory
 
         assert agent_log_path.exists(), agent_log_path
         assert result is not None, result
         assert result["id"] == 1, result
-        assert result.get("hypothesis_generated") is None, result
+        assert "hypothesis_generated" not in result, result
         assert any(item["summary"].startswith("Structured Pan-STARRS snapshot bundle") for item in memories), memories
-        assert not any(hypothesis["id"].startswith("AUTO-") for hypothesis in hypotheses), hypotheses
 
 
 def main():

@@ -5,7 +5,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-from db_init import ensure_runtime_db
+from manatuabon.db.db_init import ensure_runtime_db
 from manatuabon import PROJECT_ROOT
 from .base_worker import BaseWorker
 

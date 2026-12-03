@@ -8,6 +8,7 @@ __pycache__/
 *.sqlite
 *.sqlite3
 agent_log.json
+reports/agent_k/
 memory.json
 out.txt
 anthropic_error.txt

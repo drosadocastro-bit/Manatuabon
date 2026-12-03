@@ -5,11 +5,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from pulsar_glitch_importer import (
-    DEFAULT_DB_PATH,
+from manatuabon.importers.pulsar_glitch_importer import (
     DEFAULT_INBOX_DIR,
-    ensure_canonical_hypothesis,
-    resolve_canonical_rule,
     write_bundle,
 )
 
@@ -95,8 +92,6 @@ def build_recovery_paper_bundle(
     paper: dict,
     *,
     target: str = "PSR B0833-45",
-    hypothesis_focus: str = "Crustal Memory",
-    supports_hypothesis: str | None = None,
 ) -> dict:
     target_name = "Vela Pulsar"
     summary = (
@@ -121,8 +116,6 @@ def build_recovery_paper_bundle(
         "topics": ["pulsar glitches", "post-glitch recovery", "timing residuals", "vortex creep", "crustal memory"],
         "anomalies": anomalies,
         "significance": 0.84,
-        "supports_hypothesis": supports_hypothesis,
-        "challenges_hypothesis": None,
         "domain_tags": ["pulsars"],
         "source_catalogs": [paper["paper_id"], paper["url"]],
         "target": {
@@ -132,7 +125,6 @@ def build_recovery_paper_bundle(
             "psrb": "B0833-45",
         },
         "structured_evidence": {
-            "hypothesis_focus": hypothesis_focus,
             "paper": {
                 "paper_id": paper["paper_id"],
                 "title": paper["title"],
@@ -151,15 +143,6 @@ def build_recovery_paper_bundle(
             "comparative_baseline": "vortex_creep_plus_bending",
             "recommended_predictions": predictions,
         },
-        "new_hypothesis": None if supports_hypothesis else {
-            "title": f"Crustal Memory in {target_name}",
-            "body": " ".join([
-                summary,
-                "The literature adds explicit day-scale recovery and residual-period measurements that can be used to test whether a crustal-memory term improves on the standard vortex-creep-plus-bending baseline.",
-            ]),
-            "confidence": 0.69,
-            "predictions": predictions,
-        },
     }
     return bundle
 
@@ -167,25 +150,15 @@ def build_recovery_paper_bundle(
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Build a structured Vela recovery-paper evidence bundle for Manatuabon.")
     parser.add_argument("--target", default="PSR B0833-45", help="Target pulsar label")
-    parser.add_argument("--hypothesis-focus", default="Crustal Memory", help="Hypothesis focus label stored in the bundle")
-    parser.add_argument("--supports-hypothesis", default=None, help="Existing hypothesis ID to link as direct support")
     parser.add_argument("--inbox", default=str(DEFAULT_INBOX_DIR), help="Output directory for the generated bundle")
-    parser.add_argument("--db", default=str(DEFAULT_DB_PATH), help="SQLite database used to resolve canonical hypothesis threads")
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
-    supports_hypothesis = args.supports_hypothesis
-    canonical_rule = resolve_canonical_rule(args.target, args.hypothesis_focus)
-    if not supports_hypothesis and canonical_rule:
-        supports_hypothesis = ensure_canonical_hypothesis(Path(args.db), canonical_rule)
-
     bundle = build_recovery_paper_bundle(
         VELA_RECOVERY_PAPER_2506_02100V1,
         target=args.target,
-        hypothesis_focus=args.hypothesis_focus,
-        supports_hypothesis=supports_hypothesis,
     )
     json_path, md_path = write_bundle(
         bundle,
