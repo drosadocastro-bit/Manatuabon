@@ -6,11 +6,10 @@ Cross-references data from multiple astronomical sources to find hidden connecti
 Correlations:
   1. LIGO merger events × MAST JWST observations (same sky region)
   2. Gaia proper motions × SDSS redshifts (bulk flow detection)
-  3. Exoplanet discovery rate × Sgr A* activity timeline
 
 Usage:
-  python cross_correlator.py                # run all correlations
-  python cross_correlator.py --correlation ligo_mast
+  python -m manatuabon.fetchers.cross_correlator                # run all correlations
+  python -m manatuabon.fetchers.cross_correlator --correlation ligo_mast
 
 Danny from Bayamón, PR 🇵🇷 — March 2026
 """
@@ -124,7 +123,6 @@ def correlate_ligo_mast(search_radius_deg: float = 5.0) -> dict:
         "mast_targets_checked": len(mast_obs),
         "matches": matches[:20],  # Cap at 20
         "manatuabon_context": {
-            "relevant_hypotheses": ["H7_we_live_inside_black_hole", "H8_great_attractor_jets"],
             "analysis_hint": "Check if any JWST observation windows overlap temporally with gravitational wave events. Merger afterglows may appear in MIRI infrared bands."
         }
     }
@@ -196,79 +194,11 @@ def correlate_gaia_sdss(match_radius_deg: float = 0.01) -> dict:
         "matches": matches[:50],
         "bulk_flow_candidates": sum(1 for m in matches if m.get("bulk_flow_indicator")),
         "manatuabon_context": {
-            "relevant_hypotheses": ["H8_great_attractor_jets", "Nova_hidden_current"],
             "analysis_hint": "Stars with anomalously high proper motions near distant galaxies may trace bulk flow vectors aligned with the Great Attractor axis."
         }
     }
     
     log.info(f"  → {len(matches)} Gaia×SDSS matches, {report['bulk_flow_candidates']} bulk flow candidates")
-    return report
-
-
-# ─── CORRELATION 3: EXOPLANETS × SGR A* TIMELINE ────────────────────────────
-def correlate_exoplanet_sgra() -> dict:
-    """
-    Analyze exoplanet discovery rate over time and correlate with Sgr A* activity windows.
-    The Dormant Volcano Hypothesis (H1) predicts life flourishes during dormancy.
-    """
-    log.info("🪐🌑 Running Exoplanet × Sgr A* timeline correlation...")
-    
-    exo_files = load_inbox_json("exoplanets_")
-    
-    if not exo_files:
-        log.warning("No exoplanet data found in inbox.")
-        return {"correlation": "exoplanet_sgra", "status": "no_exo_data", "timeline": []}
-    
-    # Flatten and bin by discovery year
-    year_bins = {}
-    hz_year_bins = {}  # habitable zone only
-    
-    for ef in exo_files:
-        for planet in ef.get("planets", []):
-            year = planet.get("disc_year")
-            if year:
-                year = int(year)
-                year_bins[year] = year_bins.get(year, 0) + 1
-                # Check if it's a habitable zone candidate (equilibrium temp 180-310K)
-                eqt = planet.get("pl_eqt")
-                if eqt and 180 <= eqt <= 310:
-                    hz_year_bins[year] = hz_year_bins.get(year, 0) + 1
-    
-    # Sgr A* known activity events (simplified timeline)
-    sgra_events = [
-        {"year": 2013, "event": "NuSTAR X-ray flare detected", "type": "flare"},
-        {"year": 2019, "event": "Unprecedented NIR flare (75x brightness)", "type": "major_flare"},
-        {"year": 2023, "event": "Multiple JWST MIRI observations", "type": "observation_campaign"},
-        {"year": 2024, "event": "Continued JWST monitoring", "type": "monitoring"},
-    ]
-    
-    timeline = []
-    for year in sorted(year_bins.keys()):
-        entry = {
-            "year": year,
-            "total_discoveries": year_bins[year],
-            "hz_discoveries": hz_year_bins.get(year, 0),
-            "sgra_activity": None,
-        }
-        for ev in sgra_events:
-            if ev["year"] == year:
-                entry["sgra_activity"] = ev
-        timeline.append(entry)
-    
-    report = {
-        "correlation": "exoplanet_sgra",
-        "timestamp": datetime.now().isoformat(),
-        "total_planets_analyzed": sum(year_bins.values()),
-        "total_hz_candidates": sum(hz_year_bins.values()),
-        "discovery_timeline": timeline,
-        "sgra_activity_events": sgra_events,
-        "manatuabon_context": {
-            "relevant_hypotheses": ["H1_dormant_volcano", "H5_cosmic_window", "H6_life_as_jailer"],
-            "analysis_hint": "Does the exoplanet discovery rate correlate with Sgr A* dormancy periods? If life requires galactic center quiet, discovery peaks during dormancy windows would support H1."
-        }
-    }
-    
-    log.info(f"  → {sum(year_bins.values())} planets across {len(timeline)} years analyzed")
     return report
 
 
@@ -283,7 +213,6 @@ def run_all():
     
     results["ligo_mast"] = correlate_ligo_mast()
     results["gaia_sdss"] = correlate_gaia_sdss()
-    results["exoplanet_sgra"] = correlate_exoplanet_sgra()
     
     # Save combined report to inbox
     combined = {
@@ -314,7 +243,7 @@ def run_all():
 # ─── CLI ─────────────────────────────────────────────────────────────────────
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Manatuabon Cross-Correlation Engine")
-    parser.add_argument("--correlation", choices=["ligo_mast", "gaia_sdss", "exoplanet_sgra"],
+    parser.add_argument("--correlation", choices=["ligo_mast", "gaia_sdss"],
                         help="Run a single correlation only")
     args = parser.parse_args()
     
@@ -322,7 +251,6 @@ if __name__ == "__main__":
         fn = {
             "ligo_mast": correlate_ligo_mast,
             "gaia_sdss": correlate_gaia_sdss,
-            "exoplanet_sgra": correlate_exoplanet_sgra,
         }[args.correlation]
         result = fn()
         print(json.dumps(result, indent=2))

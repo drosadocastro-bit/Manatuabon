@@ -1,16 +1,16 @@
 import tempfile
 from pathlib import Path
 
-from db_init import ensure_runtime_db
-from gaia_panstarrs_anomaly_worker import (
+from manatuabon.db.db_init import ensure_runtime_db
+from manatuabon.importers.anomaly.gaia_panstarrs_anomaly_worker import (
     build_gaia_panstarrs_anomaly_bundle,
     build_gaia_panstarrs_anomaly_profile,
     ingest_gaia_panstarrs_bundle,
     write_gaia_panstarrs_anomaly_files,
 )
-from gaia_snapshot_importer import build_gaia_snapshot_bundle, write_gaia_snapshot_files
-from manatuabon_agent import MemoryManager
-from panstarrs_snapshot_importer import build_panstarrs_snapshot_bundle, write_panstarrs_snapshot_files
+from manatuabon.importers.gaia_snapshot_importer import build_gaia_snapshot_bundle, write_gaia_snapshot_files
+from manatuabon.core.memory_manager import MemoryManager
+from manatuabon.importers.panstarrs_snapshot_importer import build_panstarrs_snapshot_bundle, write_panstarrs_snapshot_files
 
 
 GAIA_SNAPSHOT = {
@@ -41,8 +41,8 @@ PANSTARRS_SNAPSHOT = {
 
 
 def test_build_gaia_panstarrs_profile_detects_candidate():
-    gaia_bundle = build_gaia_snapshot_bundle(GAIA_SNAPSHOT, allow_new_hypothesis=False)
-    panstarrs_bundle = build_panstarrs_snapshot_bundle(PANSTARRS_SNAPSHOT, allow_new_hypothesis=False)
+    gaia_bundle = build_gaia_snapshot_bundle(GAIA_SNAPSHOT)
+    panstarrs_bundle = build_panstarrs_snapshot_bundle(PANSTARRS_SNAPSHOT)
     profile = build_gaia_panstarrs_anomaly_profile(gaia_bundle, panstarrs_bundle, max_sep_arcsec=2.0, pm_threshold_masyr=10.0, min_detections=3)
 
     assert profile["match_summary"]["matched_star_count"] == 1, profile
@@ -100,8 +100,8 @@ def test_build_gaia_panstarrs_profile_ranks_close_clean_match_above_flagged_matc
         ],
     }
 
-    gaia_bundle = build_gaia_snapshot_bundle(gaia_snapshot, allow_new_hypothesis=False)
-    panstarrs_bundle = build_panstarrs_snapshot_bundle(pan_snapshot, allow_new_hypothesis=False)
+    gaia_bundle = build_gaia_snapshot_bundle(gaia_snapshot)
+    panstarrs_bundle = build_panstarrs_snapshot_bundle(pan_snapshot)
     profile = build_gaia_panstarrs_anomaly_profile(gaia_bundle, panstarrs_bundle, max_sep_arcsec=5.0, pm_threshold_masyr=10.0, min_detections=3)
 
     assert profile["match_summary"]["matched_star_count"] == 2, profile
@@ -113,8 +113,8 @@ def test_build_gaia_panstarrs_profile_ranks_close_clean_match_above_flagged_matc
 
 
 def test_direct_gaia_panstarrs_bundle_ingest_populates_runtime_db_without_auto_hypothesis():
-    gaia_bundle = build_gaia_snapshot_bundle(GAIA_SNAPSHOT, allow_new_hypothesis=False)
-    panstarrs_bundle = build_panstarrs_snapshot_bundle(PANSTARRS_SNAPSHOT, allow_new_hypothesis=False)
+    gaia_bundle = build_gaia_snapshot_bundle(GAIA_SNAPSHOT)
+    panstarrs_bundle = build_panstarrs_snapshot_bundle(PANSTARRS_SNAPSHOT)
     profile = build_gaia_panstarrs_anomaly_profile(gaia_bundle, panstarrs_bundle, max_sep_arcsec=2.0, pm_threshold_masyr=10.0, min_detections=3)
     bundle = build_gaia_panstarrs_anomaly_bundle(profile)
 
@@ -132,14 +132,12 @@ def test_direct_gaia_panstarrs_bundle_ingest_populates_runtime_db_without_auto_h
         result = ingest_gaia_panstarrs_bundle(bundle_json, db_path=db_path, agent_log_path=agent_log_path)
         memory = MemoryManager(db_path)
         memories = memory.get_memories()
-        hypotheses = memory.get_all_hypotheses(normalized=True)
         del memory
 
         assert agent_log_path.exists(), agent_log_path
         assert result["id"] == 1, result
-        assert result.get("hypothesis_generated") is None, result
+        assert "hypothesis_generated" not in result, result
         assert any(item["summary"].startswith("Gaia x Pan-STARRS anomaly profile") for item in memories), memories
-        assert not any(hypothesis["id"].startswith("AUTO-") for hypothesis in hypotheses), hypotheses
 
 
 def main():

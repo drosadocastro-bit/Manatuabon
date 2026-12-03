@@ -10,7 +10,6 @@ from datetime import datetime
 from pathlib import Path
 
 from manatuabon.importers.anomaly.base_anomaly_detector import (
-    StructuredBundleOnlyNemotron,
     iso_timestamp,
     sanitize_filename,
     _coerce_float,
@@ -27,7 +26,7 @@ from manatuabon.importers.anomaly.base_anomaly_detector import (
     AGENT_LOG_FILE,
 )
 
-from openuniverse_snapshot_importer import OPENUNIVERSE_ACKNOWLEDGEMENT
+from manatuabon.importers.openuniverse_snapshot_importer import OPENUNIVERSE_ACKNOWLEDGEMENT
 
 
 ID_CANDIDATES = ("id", "source_id", "object_id", "objid", "truth_id", "match_id", "name")
@@ -362,8 +361,6 @@ def build_cross_survey_catalog_bundle(profile: dict) -> dict:
         ],
         "anomalies": anomalies,
         "significance": significance,
-        "supports_hypothesis": None,
-        "challenges_hypothesis": None,
         "domain_tags": ["synthetic_data", "anomaly_detection", "survey_catalogs", "benchmarking"],
         "source_catalogs": [left_name, right_name, *( [truth_overlap.get("truth_name")] if truth_overlap else [] )],
         "target": {
@@ -374,7 +371,6 @@ def build_cross_survey_catalog_bundle(profile: dict) -> dict:
         "structured_evidence": {
             "benchmark_profile": profile,
         },
-        "new_hypothesis": None,
         "manatuabon_context": {
             "acknowledgement": OPENUNIVERSE_ACKNOWLEDGEMENT,
             "simulation_only": True,

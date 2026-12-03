@@ -12,21 +12,19 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from db_init import ensure_runtime_db
-from manatuabon_agent import AGENT_LOG_FILE, AgentLog, IngestAgent, MemoryManager
-from pulsar_glitch_importer import DEFAULT_DB_PATH, DEFAULT_INBOX_DIR, write_bundle
+from manatuabon.db.db_init import ensure_runtime_db
+from manatuabon import PROJECT_ROOT
+from manatuabon.core.agent_log import AgentLog
+from manatuabon.core.ingest_agent import IngestAgent
+from manatuabon.core.memory_manager import MemoryManager
+from manatuabon.importers.pulsar_glitch_importer import DEFAULT_DB_PATH, DEFAULT_INBOX_DIR, write_bundle
+
+AGENT_LOG_FILE = PROJECT_ROOT / "agent_log.json"
 
 
 # ---------------------------------------------------------------------------
 # Shared utilities
 # ---------------------------------------------------------------------------
-
-class StructuredBundleOnlyNemotron:
-    """Dummy LLM client that prevents accidental Nemotron calls during structured ingest."""
-
-    def chat_json(self, *args, **kwargs):
-        raise AssertionError("structured ingest should not call Nemotron")
-
 
 def iso_timestamp() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -82,7 +80,7 @@ def ingest_bundle(bundle_path: Path, *, db_path: Path, agent_log_path: Path) -> 
     """Ingest a structured bundle into the runtime DB and return the memory dict."""
     ensure_runtime_db(db_path, migrate=False).close()
     memory = MemoryManager(db_path)
-    agent = IngestAgent(StructuredBundleOnlyNemotron(), memory, AgentLog(agent_log_path))
+    agent = IngestAgent(memory, AgentLog(agent_log_path))
     result = agent.ingest_file(bundle_path)
     if result is None:
         raise RuntimeError(f"Structured ingest returned no memory for {bundle_path.name}")
@@ -95,18 +93,6 @@ def ingest_bundle(bundle_path: Path, *, db_path: Path, agent_log_path: Path) -> 
 
 def add_common_snapshot_args(parser: argparse.ArgumentParser) -> None:
     """Append the standard snapshot CLI arguments shared by all importers."""
-    parser.add_argument(
-        "--supports-hypothesis", default=None,
-        help="Existing hypothesis ID to link the snapshot bundle to",
-    )
-    parser.add_argument(
-        "--hypothesis-focus", default=None,
-        help="Optional hypothesis focus label stored in bundle context",
-    )
-    parser.add_argument(
-        "--evidence-only", action="store_true",
-        help="Write the snapshot bundle as evidence only without generating a new hypothesis",
-    )
     parser.add_argument(
         "--inbox", default=str(DEFAULT_INBOX_DIR),
         help="Output directory for raw snapshot and structured bundle files",
@@ -152,7 +138,4 @@ def run_ingest_cli(
         )
         print(f"Ingested memory #{ingested['id']} into DB: {Path(args.db)}")
         print(f"Ingest summary: {ingested['summary']}")
-        generated = ingested.get("hypothesis_generated") or {}
-        if generated.get("id") and generated.get("title"):
-            print(f"Generated hypothesis: {generated['id']} - {generated['title']}")
     return 0

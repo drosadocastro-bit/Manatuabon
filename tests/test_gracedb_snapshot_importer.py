@@ -1,10 +1,11 @@
 import tempfile
 from pathlib import Path
 
-from conftest import FakeAgentLog, GuardNemotron
-from db_init import ensure_runtime_db
-from manatuabon_agent import IngestAgent, MemoryManager
-from gracedb_snapshot_importer import (
+from conftest import FakeAgentLog
+from manatuabon.db.db_init import ensure_runtime_db
+from manatuabon.core.ingest_agent import IngestAgent
+from manatuabon.core.memory_manager import MemoryManager
+from manatuabon.importers.gracedb_snapshot_importer import (
     build_gracedb_snapshot_bundle,
     collect_gracedb_query_snapshot,
     collect_gracedb_superevent_snapshot,
@@ -73,7 +74,7 @@ def test_collect_superevent_snapshot_captures_related_metadata():
 
 def test_query_snapshot_bundle_ingests_without_llm():
     snapshot = collect_gracedb_query_snapshot(FakeGraceDb(), 'is_gw: True', mode='superevents', max_results=2)
-    bundle = build_gracedb_snapshot_bundle(snapshot, hypothesis_focus="GW review")
+    bundle = build_gracedb_snapshot_bundle(snapshot)
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
         tmp_path = Path(tmpdir)
@@ -84,7 +85,7 @@ def test_query_snapshot_bundle_ingests_without_llm():
         assert bundle_json.exists(), bundle_json
 
         memory = MemoryManager(db_path)
-        agent = IngestAgent(GuardNemotron(), memory, FakeAgentLog())
+        agent = IngestAgent(memory, FakeAgentLog())
         result = agent.ingest_file(bundle_json)
         memories = memory.get_memories()
         del agent
@@ -97,7 +98,7 @@ def test_query_snapshot_bundle_ingests_without_llm():
 
 def test_direct_gracedb_bundle_ingest_populates_runtime_db():
     snapshot = collect_gracedb_query_snapshot(FakeGraceDb(), 'is_gw: True', mode='superevents', max_results=2)
-    bundle = build_gracedb_snapshot_bundle(snapshot, hypothesis_focus="GW review")
+    bundle = build_gracedb_snapshot_bundle(snapshot)
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
         tmp_path = Path(tmpdir)
@@ -110,7 +111,6 @@ def test_direct_gracedb_bundle_ingest_populates_runtime_db():
 
         memory = MemoryManager(db_path)
         memories = memory.get_memories()
-        hypotheses = memory.get_all_hypotheses(normalized=True)
         del memory
 
         assert agent_log_path.exists(), agent_log_path
@@ -118,18 +118,15 @@ def test_direct_gracedb_bundle_ingest_populates_runtime_db():
     assert result is not None, result
     assert result["id"] == 1, result
     assert any(item["summary"].startswith("Structured GraceDB snapshot bundle") for item in memories), memories
-    assert any(hypothesis["id"] == "AUTO-1" for hypothesis in hypotheses), hypotheses
 
 
 def test_evidence_only_gracedb_bundle_skips_auto_hypothesis_generation():
     snapshot = collect_gracedb_query_snapshot(FakeGraceDb(), 'is_gw: True', mode='superevents', max_results=2)
     bundle = build_gracedb_snapshot_bundle(
         snapshot,
-        hypothesis_focus="GW review",
-        allow_new_hypothesis=False,
     )
 
-    assert bundle["new_hypothesis"] is None, bundle
+    assert "new_hypothesis" not in bundle, bundle
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
         tmp_path = Path(tmpdir)
@@ -141,12 +138,10 @@ def test_evidence_only_gracedb_bundle_skips_auto_hypothesis_generation():
         result = ingest_gracedb_bundle(bundle_json, db_path=db_path, agent_log_path=agent_log_path)
 
         memory = MemoryManager(db_path)
-        hypotheses = memory.get_all_hypotheses(normalized=True)
         del memory
 
     assert result is not None, result
-    assert result.get("hypothesis_generated") is None, result
-    assert not any(hypothesis["id"].startswith("AUTO-") for hypothesis in hypotheses), hypotheses
+    assert "hypothesis_generated" not in result, result
 
 
 def main():

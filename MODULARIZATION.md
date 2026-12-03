@@ -1,5 +1,7 @@
 # Manatuabon — Modularization Plan
 
+> **December 2026:** the hypothesis engine (LLM ingest linking, council, revision loop, confidence decay, evidence requests) was removed. Sections about hypotheses and the council are historical.
+
 **Status:** Complete (M1-M7)  
 **Date:** April 11, 2026  
 **Owner:** Danny + Copilot  

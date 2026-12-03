@@ -1,8 +1,7 @@
 """Source trust scoring for Manatuabon memories (ADR-008).
 
 Computes a trust score (0.0–1.0) for each ingested memory based on its data
-provenance.  The score propagates to hypothesis confidence via evidence-trust
-capping in the council scoring engine.
+provenance.  It is stored on each memory as provenance metadata.
 
 Design:
   - Lookup-based: matches bundle metadata against SOURCE_TRUST_REGISTRY
@@ -56,36 +55,6 @@ def score_source_trust(
     best_name, best_trust = max(matched, key=lambda x: x[1])
     names = ", ".join(f"{n} ({t:.2f})" for n, t in matched)
     return best_trust, f"source trust from: {names}; best: {best_name}"
-
-
-def compute_evidence_trust_cap(
-    source_trust_scores: list[float],
-) -> tuple[float, str]:
-    """Compute the evidence-trust ceiling for a hypothesis (ADR-008 §3).
-
-    Args:
-        source_trust_scores: List of source_trust values from linked memories.
-
-    Returns:
-        (cap, reason) — the maximum effective confidence for the hypothesis.
-
-    Rules:
-        - No evidence → cap = SOURCE_TRUST_DEFAULT (maximum doubt)
-        - Single source → cap = that source's trust (no corroboration)
-        - Multiple sources → cap = mean(scores) (corroboration rewarded)
-    """
-    if not source_trust_scores:
-        return SOURCE_TRUST_DEFAULT, "no linked evidence"
-
-    if len(source_trust_scores) == 1:
-        cap = source_trust_scores[0]
-        return cap, f"single source evidence (trust={cap:.2f})"
-
-    cap = round(statistics.mean(source_trust_scores), 3)
-    n = len(source_trust_scores)
-    lo = min(source_trust_scores)
-    hi = max(source_trust_scores)
-    return cap, f"{n} sources, mean trust={cap:.3f} (range {lo:.2f}–{hi:.2f})"
 
 
 # ── Internal ──────────────────────────────────────────────────────────

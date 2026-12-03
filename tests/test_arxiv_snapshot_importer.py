@@ -1,10 +1,11 @@
 import tempfile
 from pathlib import Path
 
-from conftest import FakeAgentLog, GuardNemotron
-from manatuabon_agent import IngestAgent, MemoryManager
-from db_init import ensure_runtime_db
-from arxiv_snapshot_importer import (
+from conftest import FakeAgentLog
+from manatuabon.core.ingest_agent import IngestAgent
+from manatuabon.core.memory_manager import MemoryManager
+from manatuabon.db.db_init import ensure_runtime_db
+from manatuabon.importers.arxiv_snapshot_importer import (
     build_arxiv_snapshot_bundle,
     ingest_arxiv_bundle,
     parse_arxiv_atom,
@@ -91,7 +92,7 @@ def test_arxiv_snapshot_bundle_ingests_without_llm():
         "entries": parsed["entries"],
         "raw_pages": [{"canonical_url": "https://export.arxiv.org/api/query?search_query=all:vela", "xml": SAMPLE_ARXIV_ATOM}],
     }
-    bundle = build_arxiv_snapshot_bundle(snapshot, supports_hypothesis="H19", hypothesis_focus="Crustal Memory")
+    bundle = build_arxiv_snapshot_bundle(snapshot)
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
         tmp_path = Path(tmpdir)
@@ -102,14 +103,13 @@ def test_arxiv_snapshot_bundle_ingests_without_llm():
         assert bundle_json.exists(), bundle_json
 
         memory = MemoryManager(db_path)
-        agent = IngestAgent(GuardNemotron(), memory, FakeAgentLog())
+        agent = IngestAgent(memory, FakeAgentLog())
         result = agent.ingest_file(bundle_json)
         memories = memory.get_memories()
         del agent
         del memory
 
     assert result is not None, result
-    assert result["supports_hypothesis"] == "H19", result
     assert any(memory["summary"].startswith("Structured arXiv snapshot bundle") for memory in memories), memories
 
 
@@ -139,9 +139,9 @@ def test_evidence_only_arxiv_bundle_skips_auto_hypothesis_generation():
         "entries": parsed["entries"],
         "raw_pages": [{"canonical_url": "https://export.arxiv.org/api/query?search_query=all:vela", "xml": SAMPLE_ARXIV_ATOM}],
     }
-    bundle = build_arxiv_snapshot_bundle(snapshot, allow_new_hypothesis=False)
+    bundle = build_arxiv_snapshot_bundle(snapshot)
 
-    assert bundle["new_hypothesis"] is None, bundle
+    assert "new_hypothesis" not in bundle, bundle
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
         tmp_path = Path(tmpdir)
@@ -150,15 +150,13 @@ def test_evidence_only_arxiv_bundle_skips_auto_hypothesis_generation():
         _, bundle_json, _ = write_arxiv_snapshot_files(snapshot, bundle, tmp_path, "vela")
 
         memory = MemoryManager(db_path)
-        agent = IngestAgent(GuardNemotron(), memory, FakeAgentLog())
+        agent = IngestAgent(memory, FakeAgentLog())
         result = agent.ingest_file(bundle_json)
-        hypotheses = memory.get_all_hypotheses(normalized=True)
         del agent
         del memory
 
     assert result is not None, result
-    assert result.get("hypothesis_generated") is None, result
-    assert not any(hypothesis["id"].startswith("AUTO-") for hypothesis in hypotheses), hypotheses
+    assert "hypothesis_generated" not in result, result
 
 
 def test_direct_arxiv_bundle_ingest_populates_runtime_db():
@@ -187,7 +185,7 @@ def test_direct_arxiv_bundle_ingest_populates_runtime_db():
         "entries": parsed["entries"],
         "raw_pages": [{"canonical_url": "https://export.arxiv.org/api/query?search_query=all:vela", "xml": SAMPLE_ARXIV_ATOM}],
     }
-    bundle = build_arxiv_snapshot_bundle(snapshot, hypothesis_focus="Crustal Memory")
+    bundle = build_arxiv_snapshot_bundle(snapshot)
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
         tmp_path = Path(tmpdir)
@@ -200,7 +198,6 @@ def test_direct_arxiv_bundle_ingest_populates_runtime_db():
 
         memory = MemoryManager(db_path)
         memories = memory.get_memories()
-        hypotheses = memory.get_all_hypotheses(normalized=True)
         del memory
 
         assert agent_log_path.exists(), agent_log_path
@@ -208,7 +205,6 @@ def test_direct_arxiv_bundle_ingest_populates_runtime_db():
     assert result is not None, result
     assert result["id"] == 1, result
     assert any(item["summary"].startswith("Structured arXiv snapshot bundle") for item in memories), memories
-    assert any(hypothesis["id"] == "AUTO-1" for hypothesis in hypotheses), hypotheses
 
 
 def main():

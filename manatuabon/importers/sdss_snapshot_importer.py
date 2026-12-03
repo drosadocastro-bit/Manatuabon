@@ -8,7 +8,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from manatuabon.importers.base_snapshot_importer import (
-    StructuredBundleOnlyNemotron,
     iso_timestamp,
     sanitize_filename,
     write_snapshot_files,
@@ -19,7 +18,7 @@ from manatuabon.importers.base_snapshot_importer import (
 
 import requests
 
-from extinction_lookup import galactic_ebv
+from manatuabon.fetchers.extinction_lookup import galactic_ebv
 
 
 SDSS_SQL_URL = "https://skyserver.sdss.org/dr18/SkyServerWS/SearchTools/SqlSearch"
@@ -245,10 +244,6 @@ def collect_sdss_snapshot(
 
 def build_sdss_snapshot_bundle(
     snapshot: dict,
-    *,
-    supports_hypothesis: str | None = None,
-    hypothesis_focus: str | None = None,
-    allow_new_hypothesis: bool = False,
 ) -> dict:
     query = snapshot.get("query", {}) if isinstance(snapshot.get("query"), dict) else {}
     rows = snapshot.get("rows", []) if isinstance(snapshot.get("rows"), list) else []
@@ -298,8 +293,6 @@ def build_sdss_snapshot_bundle(
         "topics": ["SDSS", "optical survey", "catalog snapshot", query.get("object_type") or "objects"],
         "anomalies": anomalies,
         "significance": significance,
-        "supports_hypothesis": supports_hypothesis,
-        "challenges_hypothesis": None,
         "domain_tags": ["observations", "optical_surveys", "sdss"],
         "source_catalogs": ["SDSS DR18", "https://skyserver.sdss.org/dr18"],
         "target": {
@@ -315,20 +308,7 @@ def build_sdss_snapshot_bundle(
             "subclasses": subclasses,
             "rows": rows,
         },
-        "new_hypothesis": None if (supports_hypothesis or not allow_new_hypothesis) else {
-            "title": f"SDSS observational snapshot near RA {query.get('ra_center')}",
-            "body": " ".join([
-                summary,
-                "Treat this as provenance-rich survey context that should guide follow-up rather than autonomous acceptance.",
-            ]),
-            "confidence": 0.47,
-            "predictions": [
-                "Repeated SDSS snapshots for the same cone should remain stable unless query parameters or release content change.",
-                "Cones with redshift and velocity-dispersion coverage can be compared against Gaia kinematics for future bulk-flow anomaly review.",
-            ],
-        },
         "manatuabon_context": {
-            "hypothesis_focus": hypothesis_focus,
             "acknowledgement": SDSS_ACKNOWLEDGEMENT,
             "recommended_mode": "evidence_only",
         },
@@ -366,9 +346,6 @@ def main() -> int:
     label = f"{args.ra_center}_{args.dec_center}"
     bundle = build_sdss_snapshot_bundle(
         snapshot,
-        supports_hypothesis=args.supports_hypothesis,
-        hypothesis_focus=args.hypothesis_focus,
-        allow_new_hypothesis=not args.evidence_only,
     )
     raw_path, bundle_json, bundle_md = write_sdss_snapshot_files(snapshot, bundle, Path(args.inbox), label)
     return run_ingest_cli(args, bundle_json, raw_path=raw_path, bundle_md=bundle_md, raw_label="Raw snapshot")

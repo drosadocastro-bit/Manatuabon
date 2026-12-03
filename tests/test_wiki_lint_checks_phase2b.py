@@ -66,69 +66,27 @@ def _findings_by_check(report: dict, check: str) -> list[dict]:
 
 # ── stale_confidence ────────────────────────────────────────────────────────
 
-def test_stale_confidence_flags_old_and_never_scored(tmp_path: Path) -> None:
-    worker = _make_worker(tmp_path, stale_confidence_days=30)
-    conn = _init_db(Path(worker.db_path))
-    # supported hypothesis with recent confidence → not stale
-    conn.execute("INSERT INTO hypotheses (id, title, status) VALUES (?, ?, ?)",
-                 ("hyp_fresh", "recent", "active"))
-    conn.execute("INSERT INTO memories (timestamp, content, supports_hypothesis) "
-                 "VALUES (?, ?, ?)", ("t", "m", "hyp_fresh"))
-    recent = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
-    conn.execute("INSERT INTO confidence_history "
-                 "(hypothesis_id, confidence, source, timestamp) VALUES (?,?,?,?)",
-                 ("hyp_fresh", 0.6, "test", recent))
-    # hypothesis with very old confidence → stale
-    conn.execute("INSERT INTO hypotheses (id, title, status) VALUES (?, ?, ?)",
-                 ("hyp_old", "old", "active"))
-    conn.execute("INSERT INTO memories (timestamp, content, supports_hypothesis) "
-                 "VALUES (?, ?, ?)", ("t", "m", "hyp_old"))
-    old = (datetime.now(timezone.utc) - timedelta(days=120)).isoformat()
-    conn.execute("INSERT INTO confidence_history "
-                 "(hypothesis_id, confidence, source, timestamp) VALUES (?,?,?,?)",
-                 ("hyp_old", 0.3, "test", old))
-    # hypothesis with no confidence row → stale (but not terminal)
-    conn.execute("INSERT INTO hypotheses (id, title, status) VALUES (?, ?, ?)",
-                 ("hyp_never", "never", "active"))
-    conn.execute("INSERT INTO memories (timestamp, content, supports_hypothesis) "
-                 "VALUES (?, ?, ?)", ("t", "m", "hyp_never"))
-    # terminal hypothesis with no confidence → skipped
-    conn.execute("INSERT INTO hypotheses (id, title, status) VALUES (?, ?, ?)",
-                 ("hyp_rej", "rejected", "rejected"))
-    conn.commit()
-    conn.close()
-
-    report = worker.run_once()
-    ids = {f["hypothesis_id"] for f in _findings_by_check(report, "stale_confidence")}
-    assert ids == {"hyp_old", "hyp_never"}
-
-
 # ── broken_id_links ─────────────────────────────────────────────────────────
 
 def test_broken_id_links_detects_dangling_refs(tmp_path: Path) -> None:
     worker = _make_worker(tmp_path)
     conn = _init_db(Path(worker.db_path))
-    conn.execute("INSERT INTO hypotheses (id, title, status) VALUES (?, ?, ?)",
-                 ("hyp_real", "real", "active"))
-    conn.execute("INSERT INTO memories (timestamp, content, supports_hypothesis) "
-                 "VALUES (?, ?, ?)", ("t", "m", "hyp_real"))
     real_mem_id = conn.execute(
-        "SELECT id FROM memories WHERE supports_hypothesis='hyp_real'"
-    ).fetchone()[0]
+        "INSERT INTO memories (timestamp, content) VALUES (?, ?)", ("t", "m")
+    ).lastrowid
     conn.commit()
     conn.close()
 
-    # A domain page that cites one real memory and one dangling hyp.
+    # A domain page that cites one real memory and one dangling memory.
     page = tmp_path / "wiki" / "domains" / "sgra.md"
     page.parent.mkdir(parents=True, exist_ok=True)
     page.write_text(
-        f"see mem:{real_mem_id} and also hyp:hyp_missing and mem:999999\n",
+        f"see mem:{real_mem_id} and also mem:999999\n",
         encoding="utf-8",
     )
     report = worker.run_once()
     broken = _findings_by_check(report, "broken_id_link")
     refs = {f["ref"] for f in broken}
-    assert "hyp:hyp_missing" in refs
     assert "mem:999999" in refs
     assert f"mem:{real_mem_id}" not in refs
     # page paths recorded
@@ -154,11 +112,11 @@ def test_broken_id_links_skips_generated_pages(tmp_path: Path) -> None:
     wiki = tmp_path / "wiki"
     # Refs inside log.md / AGENTS.md point at nonexistent IDs on purpose.
     (wiki / "log.md").write_text(
-        "## [2026-01-01] council_decision | x\nrefs: hyp:long_dead_id\n",
+        "## [2026-01-01] ingest | x\nrefs: mem:777777\n",
         encoding="utf-8",
     )
     (wiki / "AGENTS.md").write_text(
-        "example: link memories as `mem:48291` and hypotheses as `hyp:H42`.",
+        "example: link memories as `mem:48291`.",
         encoding="utf-8",
     )
     report = worker.run_once()
@@ -167,18 +125,16 @@ def test_broken_id_links_skips_generated_pages(tmp_path: Path) -> None:
 
 # ── orphan_pages ────────────────────────────────────────────────────────────
 
-def test_orphan_pages_skips_generated_and_hypothesis_mirrors(tmp_path: Path) -> None:
+def test_orphan_pages_skips_generated_pages(tmp_path: Path) -> None:
     worker = _make_worker(tmp_path)
     _init_db(Path(worker.db_path)).close()
     wiki = tmp_path / "wiki"
     (wiki / "domains").mkdir(parents=True)
     (wiki / "entities" / "pulsar").mkdir(parents=True)
-    (wiki / "hypotheses").mkdir(parents=True)
 
     (wiki / "domains" / "sgra.md").write_text("linked", encoding="utf-8")
     (wiki / "domains" / "orphan.md").write_text("not linked", encoding="utf-8")
     (wiki / "entities" / "pulsar" / "J0740.md").write_text("entity", encoding="utf-8")
-    (wiki / "hypotheses" / "hyp_x.md").write_text("mirror", encoding="utf-8")
     (wiki / "log.md").write_text("generated", encoding="utf-8")
     (wiki / "AGENTS.md").write_text("contract", encoding="utf-8")
 

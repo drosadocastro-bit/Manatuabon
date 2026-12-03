@@ -18,7 +18,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-from mcp_server import mcp
+from manatuabon.mcp.mcp_server import mcp
 
 
 def _result(call_result):
@@ -86,25 +86,3 @@ def test_list_memories():
         assert m["confidence"] >= 0.7
 
 
-def test_list_hypotheses():
-    r = _run(mcp.call_tool("list_hypotheses", {"limit": 5}))
-    data = json.loads(_result(r))
-    assert isinstance(data["hypotheses"], list)
-
-
-def test_get_hypothesis_not_found():
-    r = _run(mcp.call_tool("get_hypothesis", {"hypothesis_id": "NONEXIST-999"}))
-    data = json.loads(_result(r))
-    assert "error" in data
-
-
-def test_list_evidence_requests():
-    r = _run(mcp.call_tool("list_evidence_requests", {"status": "all", "limit": 5}))
-    data = json.loads(_result(r))
-    assert isinstance(data["evidence_requests"], list)
-
-
-def test_list_memory_link_proposals():
-    r = _run(mcp.call_tool("list_memory_link_proposals", {"status": "all", "limit": 5}))
-    data = json.loads(_result(r))
-    assert isinstance(data["proposals"], list)

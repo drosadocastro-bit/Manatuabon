@@ -1,6 +1,6 @@
 # Manatuabon Walkthrough
 
-A step-by-step guide to using Manatuabon as a governed astrophysics reasoning workspace.
+A step-by-step guide to using Manatuabon as an astronomy archive-data workspace.
 
 ---
 
@@ -12,9 +12,8 @@ A step-by-step guide to using Manatuabon as a governed astrophysics reasoning wo
 4. [The Main UI](#the-main-ui)
 5. [Workflow 1: Ingesting Evidence](#workflow-1-ingesting-evidence)
 6. [Workflow 2: Cross-Matching Surveys](#workflow-2-cross-matching-surveys)
-7. [Workflow 3: Reviewing Hypotheses](#workflow-3-reviewing-hypotheses)
-8. [Workflow 4: Replaying and Exporting](#workflow-4-replaying-and-exporting)
-9. [Workflow 5: Synthetic Benchmarks](#workflow-5-synthetic-benchmarks)
+7. [Workflow 4: Replaying and Exporting](#workflow-4-replaying-and-exporting)
+8. [Workflow 5: Synthetic Benchmarks](#workflow-5-synthetic-benchmarks)
 10. [The Bridge API](#the-bridge-api)
 11. [Database and Memory](#database-and-memory)
 12. [Governance Model](#governance-model)
@@ -28,7 +27,7 @@ Manatuabon is a **local-first, human-governed astrophysics workspace**. It does 
 
 1. **Fetches and freezes** real observational data from public archives (Gaia, SDSS, Pan-STARRS, ZTF, MAST, arXiv, GraceDB, GWOSC) into auditable structured bundles.
 2. **Cross-matches and triages** those bundles through deterministic anomaly workers that score candidates but never claim discoveries autonomously.
-3. **Reviews hypotheses** through a governed council of specialized review agents (skeptic, archivist, judge, evidence reviewer, quant reviewer, reflection agent) that produce auditable decisions.
+3. **Answers questions** over stored memories with a local LLM (or optional Claude). No model runs at ingest.
 
 **Key principle:** Manatuabon is a decision-support tool for a human analyst. It surfaces evidence and follow-up cues, but the human always has final authority.
 
@@ -59,10 +58,10 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 
 # 4. Initialize the database
-python db_init.py
+python -m manatuabon.db.db_init
 ```
 
-This creates `manatuabon.db` with all required tables and seeds the five founding hypotheses (H14–H18).
+This creates `manatuabon.db` with all required tables.
 
 ### Optional: Cloud reasoning
 
@@ -99,7 +98,7 @@ This launches 8 components in separate windows:
 |------|-----------|------|---------|
 | 1 | Database migration | — | Ensures schema is current |
 | 2 | UI Server | 8765 | Serves the main web interface |
-| 3 | Agent Brain (Bridge) | 7777 | HTTP API for frontend, memory, hypotheses |
+| 3 | Agent Brain (Bridge) | 7777 | HTTP API for frontend, memory, query and chat |
 | 4 | MAST Worker | — | JWST/HST archive polling |
 | 5 | Radio Worker | — | ALMA/SETI radio archive polling |
 | 6 | Observatory Dashboard | 8766 | Separate visualization surface |
@@ -125,11 +124,9 @@ You do not need the full stack to use the importers, workers, or analysis tools.
 The web interface at `http://localhost:8765/manatuabon_v5.html` provides:
 
 - **Chat panel**: conversational interface to the agent (requires LM Studio for Nemotron-backed responses)
-- **Memory viewer**: browse all stored memories with timestamps, tags, and hypothesis links
-- **Hypothesis dashboard**: view all hypotheses, their council decisions, evidence tiers, and review priority
+- **Memory viewer**: browse all stored memories with timestamps, tags, and provenance
 - **Timeline visualization**: chronological view of ingested evidence and events
 - **Sky map**: coordinate-based visualization of ingested observations
-- **Network graph**: memory-to-hypothesis linking topology
 
 The observatory at port 8766 shows transient events, mission telemetry, and real-time monitoring panels.
 
@@ -152,7 +149,7 @@ Fetch from archive → Write raw snapshot + structured bundle → Optionally ing
 Pick a sky position (e.g., Sgr A* at RA=266.42, Dec=−29.01):
 
 ```powershell
-python gaia_snapshot_importer.py `
+python -m manatuabon.importers.gaia_snapshot_importer `
   --ra-center 266.4168 `
   --dec-center -29.0078 `
   --radius-deg 0.5 `
@@ -160,7 +157,7 @@ python gaia_snapshot_importer.py `
   --inbox D:/Manatuabon/data `
   --db D:/Manatuabon/manatuabon.db `
   --agent-log D:/Manatuabon/agent_log.json `
-  --ingest --evidence-only
+  --ingest
 ```
 
 **What happens:**
@@ -168,12 +165,11 @@ python gaia_snapshot_importer.py `
 2. It writes a raw JSON snapshot in `data/` (the exact API response, frozen for audit).
 3. It writes a `structured_ingest_v1` bundle with normalized stellar parameters.
 4. `--ingest` tells it to also load the bundle into `manatuabon.db`.
-5. `--evidence-only` stores it as provenance in memory without auto-generating a new hypothesis.
 
 ### Step 2: Fetch matching SDSS data for the same region
 
 ```powershell
-python sdss_snapshot_importer.py `
+python -m manatuabon.importers.sdss_snapshot_importer `
   --ra-center 266.4168 `
   --dec-center -29.0078 `
   --radius-arcmin 60 `
@@ -182,7 +178,7 @@ python sdss_snapshot_importer.py `
   --inbox D:/Manatuabon/data `
   --db D:/Manatuabon/manatuabon.db `
   --agent-log D:/Manatuabon/agent_log.json `
-  --ingest --evidence-only
+  --ingest
 ```
 
 The SDSS importer has a defensive fallback chain: SQL query → relaxed SQL (drop type filter) → spectroscopic join → radial search. You do not need to worry about which path it takes — the bundle records which query mode was used.
@@ -190,7 +186,7 @@ The SDSS importer has a defensive fallback chain: SQL query → relaxed SQL (dro
 ### Step 3: Fetch Pan-STARRS for the same field
 
 ```powershell
-python panstarrs_snapshot_importer.py `
+python -m manatuabon.importers.panstarrs_snapshot_importer `
   --ra-center 266.4168 `
   --dec-center -29.0078 `
   --radius-deg 0.05 `
@@ -199,23 +195,18 @@ python panstarrs_snapshot_importer.py `
   --inbox D:/Manatuabon/data `
   --db D:/Manatuabon/manatuabon.db `
   --agent-log D:/Manatuabon/agent_log.json `
-  --ingest --evidence-only
+  --ingest
 ```
 
 ### Other importers
 
 | Importer | Archive | Example target |
 |----------|---------|----------------|
-| `ztf_snapshot_importer.py` | ZTF / IRSA | Time-domain frames near a transient |
-| `mast_snapshot_importer.py` | MAST (JWST, HST) | `--target M87 --collections JWST,HST` |
-| `arxiv_snapshot_importer.py` | arXiv | Keyword search for recent papers |
-| `gracedb_snapshot_importer.py` | GraceDB | `--superevent-id S190425z` |
-| `gwosc_snapshot_importer.py` | GWOSC | `--event-version GW241110_124123-v1` |
-
-### What `--evidence-only` does
-
-- **Without it:** The bundle is ingested and an `AUTO-*` hypothesis is auto-generated from its content.
-- **With it:** The bundle is stored as memory with a link to an existing supporting hypothesis (if specified via `--supports-hypothesis`), but no new hypothesis is created. Use this for routine archive pulls where you do not want hypothesis noise.
+| `manatuabon.importers.ztf_snapshot_importer` | ZTF / IRSA | Time-domain frames near a transient |
+| `manatuabon.importers.mast_snapshot_importer` | MAST (JWST, HST) | `--target M87 --collections JWST,HST` |
+| `manatuabon.importers.arxiv_snapshot_importer` | arXiv | Keyword search for recent papers |
+| `manatuabon.importers.gracedb_snapshot_importer` | GraceDB | `--superevent-id S190425z` |
+| `manatuabon.importers.gwosc_snapshot_importer` | GWOSC | `--event-version GW241110_124123-v1` |
 
 ### What extinction enrichment does
 
@@ -235,7 +226,7 @@ Once you have bundles from two different archives for the same sky region, you c
 ### Gaia × Pan-STARRS (color-aware triage)
 
 ```powershell
-python gaia_panstarrs_anomaly_worker.py `
+python -m manatuabon.importers.anomaly.gaia_panstarrs_anomaly_worker `
   --gaia-bundle D:/Manatuabon/data/gaia_snapshot_bundle_sgra_20260406.json `
   --panstarrs-bundle D:/Manatuabon/data/panstarrs_snapshot_bundle_sgra_20260406.json `
   --max-sep-arcsec 5 `
@@ -267,7 +258,7 @@ An anomaly profile with ranked candidates. Each candidate carries:
 ### Gaia × SDSS (redshift-aware triage)
 
 ```powershell
-python gaia_sdss_anomaly_worker.py `
+python -m manatuabon.importers.anomaly.gaia_sdss_anomaly_worker `
   --gaia-bundle D:/Manatuabon/data/gaia_snapshot_bundle_sgra_20260406.json `
   --sdss-bundle D:/Manatuabon/data/sdss_snapshot_bundle_sgra_20260406.json `
   --max-sep-arcsec 30 `
@@ -282,7 +273,7 @@ python gaia_sdss_anomaly_worker.py `
 ### Gaia × ZTF (time-domain triage)
 
 ```powershell
-python gaia_ztf_anomaly_worker.py `
+python -m manatuabon.importers.anomaly.gaia_ztf_anomaly_worker `
   --gaia-bundle D:/Manatuabon/data/gaia_snapshot_bundle_sgra_20260406.json `
   --ztf-bundle D:/Manatuabon/data/ztf_snapshot_bundle_sgra_20260406.json `
   --max-sep-arcsec 30 `
@@ -309,61 +300,6 @@ All three workers score candidates with a weighted composite:
 | Quality flag penalty | −0.20 | Non-zero survey quality flags |
 
 **Important:** A high score means "this is worth a human look," not "this is an anomaly." The workers deliberately surface follow-up cues rather than claiming discoveries.
-
----
-
-## Workflow 3: Reviewing Hypotheses
-
-Hypotheses enter the system in two ways:
-
-1. **Auto-generated** during bundle ingest (when `--evidence-only` is not used).
-2. **Manually created** through the UI or API.
-
-### The council review pipeline
-
-Every hypothesis goes through a multi-agent review:
-
-```
-Hypothesis → Normalizer → Auto-reject gate → Skeptic → Archivist → Evidence Reviewer
-    → Quant Reviewer → Judge → Reflection → Final Decision
-```
-
-| Agent | Role | Output |
-|-------|------|--------|
-| **Normalizer** | Enforces strict schema on the hypothesis | Cleaned hypothesis |
-| **Auto-reject gate** | Hard-rule rejection (no predictions, low confidence, empty claim) | Pass/reject |
-| **Skeptic** | Challenges the claim with objections | `weak` / `plausible` / `strong` |
-| **Archivist** | Checks for duplicates against existing hypotheses | `unique` / `partial_overlap` / `duplicate` |
-| **Evidence Reviewer** | Classifies supporting evidence into tiers | Tier A (direct) / B (contextual) / C (speculative) |
-| **Quant Reviewer** | Checks numerical claims and physics constraints | Score contributions |
-| **Judge** | Weighs all reviews and decides | `accepted` / `rejected` / `needs_revision` / `held` / `merged` |
-| **Reflection** | If borderline, proposes concrete revisions or evidence requests | Revisions or follow-up tasks |
-
-### Evidence tiers and decision caps
-
-The evidence policy enforces safety rails:
-
-- **Only Tier C (speculative) evidence?** → Decision capped at *held*.
-- **No Tier A (direct) evidence?** → Decision capped at *needs_revision*.
-- **Tier A evidence present?** → Full acceptance is possible.
-
-### Triggering review manually
-
-Via the bridge API:
-
-```powershell
-# Reprocess an existing hypothesis
-Invoke-RestMethod -Uri "http://localhost:7777/api/council/reprocess" `
-  -Method POST `
-  -ContentType "application/json" `
-  -Body '{"hypothesis_id": "H14"}'
-```
-
-Via the UI: the hypothesis dashboard has a "Reprocess" button for each hypothesis.
-
-### Evidence requests
-
-When the council holds a hypothesis, it generates structured evidence requests specifying what kind of Tier A or B evidence would resolve the hold. These appear in the UI and in the `/api/evidence-requests` endpoint.
 
 ---
 
@@ -417,12 +353,12 @@ This produces:
 
 ## Workflow 5: Synthetic Benchmarks
 
-Synthetic data stays on a separate path from real observations so it never contaminates council evidence tiers.
+Synthetic data stays on a separate path from real observations so it never mixes with observational evidence.
 
 ### Step 1: Ingest a synthetic dataset manifest
 
 ```powershell
-python openuniverse_snapshot_importer.py `
+python -m manatuabon.importers.openuniverse_snapshot_importer `
   --dataset openuniverse2024 `
   --inbox D:/Manatuabon/data `
   --db D:/Manatuabon/manatuabon.db `
@@ -433,7 +369,7 @@ python openuniverse_snapshot_importer.py `
 ### Step 2: Score benchmark readiness
 
 ```powershell
-python anomaly_benchmark_worker.py `
+python -m manatuabon.importers.anomaly.anomaly_benchmark_worker `
   --bundle D:/Manatuabon/data/openuniverse_snapshot_bundle_openuniverse2024_*.json `
   --inbox D:/Manatuabon/data `
   --db D:/Manatuabon/manatuabon.db `
@@ -446,7 +382,7 @@ python anomaly_benchmark_worker.py `
 If you have actual extracted catalog files (Roman, Rubin, Truth), run the full pipeline:
 
 ```powershell
-python openuniverse_catalog_pipeline.py `
+python -m manatuabon.importers.openuniverse_catalog_pipeline `
   --roman D:/Manatuabon/data/roman_export.json `
   --rubin D:/Manatuabon/data/rubin_export.json `
   --truth D:/Manatuabon/data/truth_export.json `
@@ -488,23 +424,10 @@ Invoke-RestMethod -Uri http://localhost:7777/api/chat -Method POST `
 Invoke-RestMethod http://localhost:7777/api/chat
 ```
 
-### Hypotheses
-
-```powershell
-# List all hypotheses
-Invoke-RestMethod http://localhost:7777/api/hypotheses/all
-
-# Get council decisions
-Invoke-RestMethod http://localhost:7777/api/council/decisions
-
-# Get full review audit trail
-Invoke-RestMethod http://localhost:7777/api/council/reviews
-```
-
 ### Manual ingest
 
 ```powershell
-# Ingest text as a new memory (requires LM Studio for hypothesis extraction)
+# Ingest text as a new memory (stored verbatim; no LLM)
 Invoke-RestMethod -Uri http://localhost:7777/ingest -Method POST `
   -ContentType "application/json" `
   -Body '{"text": "Observation: unusual proper motion detected in field X", "source": "manual"}'
@@ -515,28 +438,10 @@ Invoke-RestMethod -Uri http://localhost:7777/ingest -Method POST `
 ```powershell
 Invoke-RestMethod http://localhost:7777/api/viz/timeline    # Event timeline
 Invoke-RestMethod http://localhost:7777/api/viz/skymap      # Sky coordinates
-Invoke-RestMethod http://localhost:7777/api/viz/hypotheses  # Hypothesis network
 Invoke-RestMethod http://localhost:7777/api/viz/network     # Memory link topology
 Invoke-RestMethod http://localhost:7777/api/viz/transients  # Swift/Fermi/MAXI events
 Invoke-RestMethod http://localhost:7777/api/viz/missions    # Space mission tracking
 ```
-
-### Evidence requests and governance
-
-```powershell
-# Get pending evidence requests
-Invoke-RestMethod http://localhost:7777/api/evidence-requests
-
-# Get memory link proposals for human review
-Invoke-RestMethod http://localhost:7777/api/memory-link-proposals
-
-# Override a hypothesis decision (requires rationale)
-Invoke-RestMethod -Uri http://localhost:7777/api/council/override -Method POST `
-  -ContentType "application/json" `
-  -Body '{"hypothesis_id": "H14", "new_status": "held", "rationale": "Need Tier A evidence before proceeding"}'
-```
-
----
 
 ## Database and Memory
 
@@ -544,7 +449,7 @@ Invoke-RestMethod -Uri http://localhost:7777/api/council/override -Method POST `
 
 | File | Contents |
 |------|----------|
-| `manatuabon.db` | SQLite database — all memories, hypotheses, decisions, reviews, evidence requests |
+| `manatuabon.db` | SQLite database — memories, chat history, simulations |
 | `agent_log.json` | Append-only activity log for the agent |
 | `data/` | Raw snapshots, structured bundles, worker outputs, exported files |
 | `inbox/` | Drop zone for file watcher (auto-ingest on file arrival) |
@@ -554,30 +459,7 @@ Invoke-RestMethod -Uri http://localhost:7777/api/council/override -Method POST `
 
 | Table | What it stores |
 |-------|----------------|
-| `hypotheses` | Every hypothesis with title, evidence, status, origin, confidence |
-| `memories` | Agent observations linked to hypotheses by concept/domain tags |
-| `hypothesis_decisions` | Final council verdicts with score breakdowns |
-| `hypothesis_reviews` | Individual agent review records (skeptic, archivist, judge, etc.) |
-| `confidence_history` | Confidence score evolution over time |
-| `evidence_requests` | Follow-up tasks generated when hypotheses are held |
-| `memory_link_proposals` | Human-reviewed memory-to-hypothesis link suggestions |
-| `hypothesis_overrides` | Manual governance overrides with rationale and audit trail |
-
-### The founding hypotheses
-
-The database seeds five hypotheses on first initialization:
-
-| ID | Title |
-|----|-------|
-| H14 | The Pulsar Timing Web |
-| H15 | Atmospheric Disequilibrium Worlds |
-| H16 | Quasar Flicker Cartography |
-| H17 | The Late-Time Expansion Tension |
-| H18 | The Cosmic Web as an Engine |
-
-These provide anchor points for evidence linking from the start.
-
----
+| `memories` | Stored importer bundles and manual notes, with domain tags and provenance |
 
 ## Governance Model
 
@@ -586,50 +468,19 @@ Manatuabon enforces a strict governance model:
 ### What the system will NOT do
 
 - Make autonomous scientific claims
-- Silently merge hypotheses
 - Auto-execute real-world actions
-- Bypass evidence tier requirements
-- Generate hypotheses from synthetic data
 
 ### What it WILL do
 
 - Freeze raw upstream responses before any processing
 - Record every decision's full audit trail
-- Require human review for link proposals
-- Cap decisions based on evidence quality
 - Separate synthetic benchmarks from real evidence
-
-### The evidence-first hierarchy
-
-```
-Tier A: Direct observational evidence (observations, measurements)
-    ↓ allows acceptance
-Tier B: Contextual evidence (papers, catalog cross-references)
-    ↓ allows needs_revision
-Tier C: Speculative evidence (theoretical predictions, simulations)
-    ↓ caps at held
-```
-
-### Council graph modes
-
-| Mode | Behavior |
-|------|----------|
-| `primary` | Full review pipeline with database persistence |
-| `shadow` | Runs the same pipeline without writing to DB (for comparison) |
-
-Set the mode via environment variable before starting the agent:
-
-```powershell
-$env:MANATUABON_COUNCIL_GRAPH_MODE = "primary"
-```
-
----
 
 ## Tips and Troubleshooting
 
 ### "LM Studio is not running"
 
-The chat, query, and ingest-with-hypothesis-extraction paths require LM Studio with a Nemotron-compatible model. The snapshot importers, cross-match workers, analysis tools, and council review do **not** need LM Studio — they work entirely offline.
+The chat and query paths require LM Studio with a Nemotron-compatible model. The snapshot importers, cross-match workers, and analysis tools r do **not** need LM Studio — they work entirely offline.
 
 ### Sparse fields returning no data
 
@@ -641,38 +492,8 @@ This means dustmaps SFD98 map files are not installed. The analytical fallback i
 
 ### Running tests
 
-```powershell
-# Run the full 27-test suite (92 test functions)
-$tests = @(
-  'test_anomaly_benchmark_worker.py'
-  'test_cross_survey_catalog_anomaly_worker.py'
-  'test_gaia_panstarrs_anomaly_worker.py'
-  'test_gaia_snapshot_importer.py'
-  'test_gaia_sdss_anomaly_worker.py'
-  'test_gaia_ztf_anomaly_worker.py'
-  'test_mast_snapshot_importer.py'
-  'test_panstarrs_snapshot_importer.py'
-  'test_sdss_snapshot_importer.py'
-  'test_openuniverse_catalog_normalizer.py'
-  'test_openuniverse_catalog_pipeline.py'
-  'test_ztf_snapshot_importer.py'
-  'test_arxiv_snapshot_importer.py'
-  'test_gracedb_snapshot_importer.py'
-  'test_gwosc_snapshot_importer.py'
-  'test_openuniverse_snapshot_importer.py'
-  'test_pulsar_glitch_importer.py'
-  'test_pulsar_recovery_paper_importer.py'
-  'test_council_evidence_policy.py'
-  'test_council_evidence_requests.py'
-  'test_council_quant_reviewer.py'
-  'test_council_reflection.py'
-  'test_council_graph.py'
-  'test_watcher_handler.py'
-  'test_replay_manifest.py'
-  'test_analysis_export.py'
-  'test_extinction_lookup.py'
-)
-foreach ($t in $tests) { python $t }
+```bash
+python -m pytest tests/ -q --ignore=tests/test_anthropic.py --ignore=tests/test_sql_agent.py
 ```
 
 ### Recommended scientific-use pattern

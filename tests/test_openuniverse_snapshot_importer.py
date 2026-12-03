@@ -1,9 +1,9 @@
 import tempfile
 from pathlib import Path
 
-from db_init import ensure_runtime_db
-from manatuabon_agent import MemoryManager
-from openuniverse_snapshot_importer import (
+from manatuabon.db.db_init import ensure_runtime_db
+from manatuabon.core.memory_manager import MemoryManager
+from manatuabon.importers.openuniverse_snapshot_importer import (
     build_openuniverse_snapshot_bundle,
     collect_openuniverse_snapshot,
     ingest_openuniverse_bundle,
@@ -71,7 +71,7 @@ def test_openuniverse_bundle_defaults_to_evidence_only_behavior():
     snapshot = collect_openuniverse_snapshot("openuniverse2024", fetcher=fake_fetcher)
     bundle = build_openuniverse_snapshot_bundle(snapshot)
 
-    assert bundle["new_hypothesis"] is None, bundle
+    assert "new_hypothesis" not in bundle, bundle
     assert "synthetic_data" in bundle["domain_tags"], bundle
     assert "anomaly_detection" in bundle["domain_tags"], bundle
 
@@ -91,16 +91,14 @@ def test_direct_openuniverse_bundle_ingest_populates_runtime_db_without_auto_hyp
 
         memory = MemoryManager(db_path)
         memories = memory.get_memories()
-        hypotheses = memory.get_all_hypotheses(normalized=True)
         del memory
 
         assert agent_log_path.exists(), agent_log_path
 
     assert result is not None, result
     assert result["id"] == 1, result
-    assert result.get("hypothesis_generated") is None, result
+    assert "hypothesis_generated" not in result, result
     assert any(item["summary"].startswith("Structured synthetic dataset snapshot") for item in memories), memories
-    assert not any(hypothesis["id"].startswith("AUTO-") for hypothesis in hypotheses), hypotheses
 
 
 def main():

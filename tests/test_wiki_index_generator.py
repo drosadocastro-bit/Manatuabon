@@ -51,34 +51,8 @@ def test_render_index_empty_db_and_wiki(tmp_path: Path) -> None:
     )
     assert "# Manatuabon Wiki Index" in content
     assert "generated_at: 2026-04-17T12:00:00+00:00" in content
-    assert "_No hypotheses registered yet._" in content
+    assert "## Hypotheses" not in content
     assert "_No entity pages yet._" in content
-
-
-def test_render_index_hypotheses_grouped_by_status(tmp_path: Path) -> None:
-    wiki = tmp_path / "wiki"
-    wiki.mkdir()
-    db = tmp_path / "manatuabon.db"
-    conn = _init_db(db)
-    conn.executemany(
-        "INSERT INTO hypotheses (id, title, status) VALUES (?, ?, ?)",
-        [
-            ("hyp_a", "Active one", "active"),
-            ("hyp_b", "Proposed one", "proposed"),
-            ("hyp_c", "Old rejected", "rejected"),
-        ],
-    )
-    conn.commit()
-    conn.close()
-
-    content = render_index(db_path=db, wiki_path=wiki)
-    # Active must come before proposed, proposed before rejected (terminal).
-    idx_active = content.index("### active (1)")
-    idx_proposed = content.index("### proposed (1)")
-    idx_rejected = content.index("### rejected (terminal) (1)")
-    assert idx_active < idx_proposed < idx_rejected
-    assert "`hyp:hyp_a` — Active one" in content
-    assert "`hyp:hyp_c` — Old rejected" in content
 
 
 def test_render_index_domain_counts_and_pages(tmp_path: Path) -> None:
@@ -157,4 +131,4 @@ def test_render_index_missing_db(tmp_path: Path) -> None:
     db = tmp_path / "no_such.db"
     content = render_index(db_path=db, wiki_path=wiki)
     assert "Database not found" in content
-    assert "## Hypotheses" in content  # section headers still rendered
+    assert "## Domains" in content  # section headers still rendered

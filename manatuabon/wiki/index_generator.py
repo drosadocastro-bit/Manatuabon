@@ -5,7 +5,6 @@ from the database plus everything that exists on disk under ``wiki/``.
 See wiki/AGENTS.md §3.4.
 
 No LLM is involved. The output is a function of:
-  - the ``hypotheses`` table (status, title)
   - the ``memories`` table (aggregate counts by ``domain_tags``)
   - the set of files already present in ``wiki/domains/`` and
     ``wiki/entities/``
@@ -24,21 +23,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from manatuabon import PROJECT_ROOT
-from manatuabon.schema_constants import (
-    HYPOTHESIS_TERMINAL_STATUSES,
-    HYP_ACCEPTED,
-    HYP_ACTIVE,
-    HYP_HELD,
-    HYP_PROPOSED,
-)
 
 _DEFAULT_DB_PATH = PROJECT_ROOT / "manatuabon.db"
 _DEFAULT_WIKI_PATH = PROJECT_ROOT / "wiki"
-
-# Render order for hypothesis sections. Terminal statuses are collapsed
-# into a single "Terminal" group at the bottom so the index stays short.
-_HYP_ORDER = (HYP_ACTIVE, HYP_PROPOSED, HYP_ACCEPTED, HYP_HELD)
-
 
 def _parse_domain_tags(raw: str | None) -> list[str]:
     """Parse a memories.domain_tags value into a list of tag strings.
@@ -58,18 +45,6 @@ def _parse_domain_tags(raw: str | None) -> list[str]:
     return [part.strip() for part in raw.split(",") if part.strip()]
 
 
-def _collect_hypotheses(conn: sqlite3.Connection) -> dict[str, list[sqlite3.Row]]:
-    """Group hypotheses by status for the index table."""
-    conn.row_factory = sqlite3.Row
-    rows = conn.execute(
-        "SELECT id, title, status FROM hypotheses ORDER BY id"
-    ).fetchall()
-    grouped: dict[str, list[sqlite3.Row]] = {}
-    for row in rows:
-        grouped.setdefault(row["status"] or "unknown", []).append(row)
-    return grouped
-
-
 def _collect_domain_counts(conn: sqlite3.Connection) -> Counter[str]:
     """Count memories per domain tag (one memory may contribute to many)."""
     counts: Counter[str] = Counter()
@@ -85,37 +60,6 @@ def _scan_pages(wiki_path: Path, subdir: str) -> list[Path]:
     if not root.exists():
         return []
     return sorted(p for p in root.rglob("*.md") if p.is_file())
-
-
-def _render_hypothesis_table(grouped: dict[str, list[sqlite3.Row]]) -> list[str]:
-    lines: list[str] = []
-    # Known non-terminal statuses, in render order.
-    for status in _HYP_ORDER:
-        rows = grouped.get(status, [])
-        if not rows:
-            continue
-        lines.append(f"### {status} ({len(rows)})")
-        lines.append("")
-        for row in rows:
-            title = (row["title"] or "").strip() or "(untitled)"
-            lines.append(f"- `hyp:{row['id']}` — {title}")
-        lines.append("")
-
-    # Everything else: terminal, unknown, governance edge cases.
-    other = sorted(
-        k for k in grouped
-        if k not in _HYP_ORDER
-    )
-    for status in other:
-        rows = grouped[status]
-        marker = " (terminal)" if status in HYPOTHESIS_TERMINAL_STATUSES else ""
-        lines.append(f"### {status}{marker} ({len(rows)})")
-        lines.append("")
-        for row in rows:
-            title = (row["title"] or "").strip() or "(untitled)"
-            lines.append(f"- `hyp:{row['id']}` — {title}")
-        lines.append("")
-    return lines
 
 
 def _render_domain_pages(
@@ -190,23 +134,15 @@ def render_index(
     if db.exists():
         conn = sqlite3.connect(str(db))
         try:
-            grouped = _collect_hypotheses(conn)
             counts = _collect_domain_counts(conn)
         finally:
             conn.close()
     else:
-        grouped, counts = {}, Counter()
+        counts = Counter()
         out.extend([
             f"_Database not found at `{db}` — DB-sourced sections omitted._",
             "",
         ])
-
-    out.append("## Hypotheses")
-    out.append("")
-    if grouped:
-        out.extend(_render_hypothesis_table(grouped))
-    else:
-        out.extend(["_No hypotheses registered yet._", ""])
 
     out.append("## Domains")
     out.append("")

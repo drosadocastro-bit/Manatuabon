@@ -93,7 +93,6 @@ def fetch_ligo(max_events=10):
             "count": len(events),
             "events": events,
             "manatuabon_context": {
-                "relevant_hypotheses": ["H7_we_live_inside_black_hole", "H8_great_attractor_jets", "H2_bad_eater"],
                 "analysis_hint": "Cross-reference merger masses and distances with Sgr A* dormancy window and Great Attractor jet axis alignment"
             }
         }
@@ -163,8 +162,7 @@ def fetch_arxiv(queries=None, max_results=5):
         "count": len(all_papers),
         "papers": all_papers,
         "manatuabon_context": {
-            "relevant_hypotheses": ["H1_dormant_volcano", "H2_bad_eater", "H4_observer_collapse", "H8_great_attractor_jets"],
-            "analysis_hint": "Extract measurements, findings, and contradictions with founding hypotheses. Flag any Sgr A* flare activity or new accretion rate measurements."
+            "analysis_hint": "Extract measurements and findings. Flag any Sgr A* flare activity or new accretion rate measurements."
         }
     }
     
@@ -256,7 +254,6 @@ def fetch_sdss(ra_center=266.4168, dec_center=-29.0078, radius_arcmin=60, max_re
             "count": len(rows),
             "galaxies": rows,
             "manatuabon_context": {
-                "relevant_hypotheses": ["H8_great_attractor_jets", "Nova_hidden_current", "H10_inflation_scar"],
                 "analysis_hint": "Analyze redshift distribution and velocity dispersion for bulk flow signatures. Cross-reference with Great Attractor jet axis predictions."
             }
         }
@@ -295,7 +292,6 @@ def fetch_sdss_cone(ra, dec, radius_arcmin, max_results):
             "count": len(rows),
             "galaxies": rows,
             "manatuabon_context": {
-                "relevant_hypotheses": ["H8_great_attractor_jets", "Nova_hidden_current"],
                 "analysis_hint": "Bulk flow analysis near Sgr A* direction"
             }
         }
@@ -366,7 +362,6 @@ def fetch_gaia(ra_center=266.4168, dec_center=-29.0078, radius_deg=0.5, max_resu
             "count": len(stars),
             "stars": stars,
             "manatuabon_context": {
-                "relevant_hypotheses": ["H1_dormant_volcano", "H2_bad_eater", "H5_cosmic_window"],
                 "analysis_hint": "Analyze proper motions for stellar stream signatures. Cross-reference with Sgr A* gravitational influence radius. Look for anomalous velocities suggesting past Sgr A* activity."
             }
         }
@@ -430,7 +425,6 @@ def fetch_exoplanets(max_results=50):
             "count": len(rows),
             "planets": rows,
             "manatuabon_context": {
-                "relevant_hypotheses": ["H5_cosmic_window", "H6_life_as_jailer", "Claude_silence_paradox"],
                 "analysis_hint": "How many potentially habitable worlds exist in our galaxy during Sgr A* dormancy? Cross-reference discovery years with Fermi Bubbles timeline."
             }
         }
@@ -496,7 +490,6 @@ def fetch_swift_bat():
             "count": len(sources),
             "transient_sources": sources,
             "manatuabon_context": {
-                "relevant_hypotheses": ["H1_dormant_volcano", "H2_bad_eater", "H9_pulse_code"],
                 "analysis_hint": "Monitor for Sgr A* X-ray flare activity. Sudden BAT detections near galactic center coordinates (RA~266.4, Dec~-29.0) would indicate Sgr A* awakening from dormancy — directly testing H1."
             }
         }
@@ -575,8 +568,7 @@ def fetch_fermi_lat():
             "count": len(sources),
             "gamma_sources": sources,
             "manatuabon_context": {
-                "relevant_hypotheses": ["H1_dormant_volcano", "H8_great_attractor_jets", "H9_pulse_code"],
-                "analysis_hint": "Fermi Bubbles extend 25,000 light-years above and below the galactic plane — remnants of an ancient Sgr A* outburst. Any new gamma-ray activity near the galactic center tests the Dormant Volcano hypothesis directly."
+                "analysis_hint": "Fermi Bubbles extend 25,000 light-years above and below the galactic plane — remnants of an ancient Sgr A* outburst."
             }
         }
         
@@ -683,8 +675,7 @@ def fetch_maxi_sgra():
         "sgra_context_text": sgra_mentions,
         "source_count": len(sources_found),
         "manatuabon_context": {
-            "relevant_hypotheses": ["H1_dormant_volcano", "H2_bad_eater", "H3_feedback_loop"],
-            "analysis_hint": "MAXI monitors Sgr A* in soft X-rays from the ISS with 92-minute cadence. Any flux increase above baseline directly indicates Sgr A* accretion activity — the #1 metric for the Dormant Volcano hypothesis. Cross-reference with Swift BAT hard X-ray detections."
+            "analysis_hint": "MAXI monitors Sgr A* in soft X-rays from the ISS with 92-minute cadence. Any flux increase above baseline directly indicates Sgr A* accretion activity. Cross-reference with Swift BAT hard X-ray detections."
         }
     }
     

@@ -9,7 +9,6 @@ from datetime import datetime
 from pathlib import Path
 
 from manatuabon.importers.anomaly.base_anomaly_detector import (
-    StructuredBundleOnlyNemotron,
     iso_timestamp,
     sanitize_filename,
     _coerce_float,
@@ -272,8 +271,6 @@ def build_gaia_sdss_anomaly_bundle(profile: dict) -> dict:
         ],
         "anomalies": anomalies,
         "significance": significance,
-        "supports_hypothesis": None,
-        "challenges_hypothesis": None,
         "domain_tags": ["observations", "anomaly_detection", "gaia", "sdss", "cross_match"],
         "source_catalogs": ["Gaia DR3", "SDSS DR18"],
         "target": {
@@ -284,7 +281,6 @@ def build_gaia_sdss_anomaly_bundle(profile: dict) -> dict:
         "structured_evidence": {
             "anomaly_profile": profile,
         },
-        "new_hypothesis": None,
         "manatuabon_context": {
             "acknowledgement": GAIA_SDSS_ACKNOWLEDGEMENT,
             "recommended_mode": "evidence_only",

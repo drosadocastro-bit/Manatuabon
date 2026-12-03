@@ -2,8 +2,8 @@ import json
 import tempfile
 from pathlib import Path
 
-from openuniverse_catalog_normalizer import write_normalized_catalog_files
-from cross_survey_catalog_anomaly_worker import load_catalog_rows, normalize_catalog_rows
+from manatuabon.importers.openuniverse_catalog_normalizer import write_normalized_catalog_files
+from manatuabon.importers.anomaly.cross_survey_catalog_anomaly_worker import load_catalog_rows, normalize_catalog_rows
 
 
 SAMPLE_JSON = {
