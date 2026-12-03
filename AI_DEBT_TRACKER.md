@@ -10,7 +10,13 @@
 
 | ID | Area | Description | Severity | Detected In | Action | Status |
 |----|------|------------|----------|-------------|--------|--------|
-| D14 | Importers | `tests/test_mesa_snapshot_importer.py::test_collect_mesa_snapshot_parses_real_fixture_with_mesa_reader` requires `mesa-reader` package. Works in `.venv` (if installed) but pre-commit's isolated hook env has no access to it, so the hook fails even though the test passes in the project venv. | Low | Phase 2E pre-commit run (April 17, 2026) | Either (a) add `mesa-reader` to pre-commit hook `additional_dependencies`, or (b) mark the test with `pytest.importorskip("mesa_reader")` so it skips cleanly when the module is absent. | Open |
+
+---
+
+### December 3 debt review
+
+- **D13 remains closed:** PR #3 removed the evidence hunter and the three tests that made live arXiv calls.
+- **D14 is retired:** the MESA test and `mesa_reader` dependency are absent from `main` (`b415025`). This does not establish that the historical environment issue was fixed.
 
 ---
 
@@ -36,6 +42,7 @@
 | D10 | Wiki/LLM | Proposal validator accepted bundles whose citations never appeared in the body text | Phase 2C-3 | `_validate_citations_used_in_content` in `proposal_schema.py` — new `unused_citations` error code |
 | D11 | Wiki/LLM | Proposal validator accepted near-duplicate regenerations of an existing page | Phase 2C-3 | `_reject_if_near_duplicate` using `difflib.SequenceMatcher` (threshold 0.85) — new `near_duplicate` error code |
 | D12 | Governance | AI Debt Tracker had no automated staleness/drift check | Phase 2C-3 | `tests/test_ai_debt_tracker_live.py` — enforces `Updated:` freshness + cross-checks against REMEDIATION.md |
+| D14 | Importers | Historical MESA test required `mesa-reader` | December 3 debt review | Retired: the named test is no longer tracked on `main` |
 | D15 | CI | `pytest` was absent from `requirements.txt` and not installed in the `deterministic-regressions` workflow; job failed with `No module named pytest` before any test could run | Phase 2C-4 | Added explicit `python -m pip install pytest` to the Install dependencies step in `.github/workflows/regressions.yml` |
 
 ---
