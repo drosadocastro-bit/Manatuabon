@@ -15,8 +15,8 @@ Design rules (derived from AGENTS.md §5 and the project's
   unparseable JSON, schema violation — all result in "no bundle
   written". No retries, no partial outputs.
 * **Cites are mandatory.** Context pack includes a limited number of
-  recent memories and existing hypotheses per domain. The LLM is told
-  to cite them by ``mem:<id>`` / ``hyp:<id>``; the validator enforces
+  recent memories per domain. The LLM is told to cite them by
+  ``mem:<id>``; the validator enforces
   this before anything is written.
 * **Temperature low, tokens capped.** This is not creative writing.
 * **Idempotency hint.** Candidate selection picks the domain with the
@@ -53,10 +53,8 @@ from manatuabon.workers.base_worker import BaseWorker
 logger = logging.getLogger(__name__)
 
 
-# How many memories / hypotheses to include in the context pack.
+# How many memories to include in the context pack.
 _MAX_MEMORIES_IN_CONTEXT = 12
-_MAX_HYPOTHESES_IN_CONTEXT = 8
-
 # Token budget for the LLM response. Keep tight.
 _MAX_TOKENS = 1200
 _TEMPERATURE = 0.2
@@ -80,7 +78,6 @@ class SynthesisCandidate:
     target_rel_path: str       # "domains/<domain>.md"
     target_abs_path: Path
     memories: list[sqlite3.Row]
-    hypotheses: list[sqlite3.Row]
     new_since: str             # iso timestamp of last page edit (or "")
 
 
@@ -104,7 +101,6 @@ class WikiSynthesisWorker(BaseWorker):
         domains: tuple[str, ...] = _SYNTHESIZABLE_DOMAINS,
         min_new_memories: int = _MIN_NEW_MEMORIES,
         max_memories_in_context: int = _MAX_MEMORIES_IN_CONTEXT,
-        max_hypotheses_in_context: int = _MAX_HYPOTHESES_IN_CONTEXT,
         since_override: str | None = None,
     ):
         db_path = db_path or (PROJECT_ROOT / "manatuabon.db")
@@ -116,7 +112,6 @@ class WikiSynthesisWorker(BaseWorker):
         self.domains = tuple(domains)
         self.min_new_memories = min_new_memories
         self.max_memories_in_context = max_memories_in_context
-        self.max_hypotheses_in_context = max_hypotheses_in_context
         # Testing / live-dry-run hook: force the "new since" cutoff.
         # Empty string disables the filter entirely. None = normal behavior
         # (use page mtime).
@@ -229,7 +224,6 @@ class WikiSynthesisWorker(BaseWorker):
             memories = self._collect_memories(domain, since=last_edit)
             if len(memories) < self.min_new_memories:
                 continue
-            hypotheses = self._collect_hypotheses(domain)
 
             # Simplest meaningful ranking: most new memories wins. Ties
             # broken alphabetically by domain for reproducibility.
@@ -241,7 +235,6 @@ class WikiSynthesisWorker(BaseWorker):
                 target_rel_path=target_rel,
                 target_abs_path=target_abs,
                 memories=memories,
-                hypotheses=hypotheses,
                 new_since=last_edit,
             )
             best_score = score
@@ -254,8 +247,8 @@ class WikiSynthesisWorker(BaseWorker):
         conn = self.get_db_conn()
         try:
             query = (
-                "SELECT id, timestamp, content, domain_tags, source_trust, "
-                "supports_hypothesis, challenges_hypothesis FROM memories "
+                "SELECT id, timestamp, content, domain_tags, source_trust "
+                "FROM memories "
                 "WHERE domain_tags LIKE ? "
             )
             params: list[str] = [f'%"{domain}"%']
@@ -269,38 +262,18 @@ class WikiSynthesisWorker(BaseWorker):
             conn.close()
         return rows
 
-    def _collect_hypotheses(self, domain: str) -> list[sqlite3.Row]:
-        conn = self.get_db_conn()
-        try:
-            query = (
-                "SELECT id, title, status, confidence FROM hypotheses "
-                "WHERE (tags LIKE ? OR context_domains LIKE ?) "
-                "AND status IN ('active','proposed','accepted','held') "
-                "ORDER BY updated_at DESC LIMIT ?"
-            )
-            pattern = f'%"{domain}"%'
-            rows = list(conn.execute(
-                query,
-                (pattern, pattern, self.max_hypotheses_in_context),
-            ))
-        finally:
-            conn.close()
-        return rows
-
     # ── Prompting ───────────────────────────────────────────────
 
     def _build_prompt(self, candidate: SynthesisCandidate) -> tuple[str, str]:
         system = _SYSTEM_PROMPT
         page_text = _read_page_or_stub(candidate.target_abs_path)
         mem_block = _format_memories(candidate.memories)
-        hyp_block = _format_hypotheses(candidate.hypotheses)
 
         user = _USER_PROMPT_TEMPLATE.format(
             domain=candidate.domain,
             target_path=candidate.target_rel_path,
             page_text=page_text,
             memories=mem_block or "(none)",
-            hypotheses=hyp_block or "(none)",
             allowed_operations=", ".join(sorted(ALLOWED_OPERATIONS)),
             allowed_citation_kinds=", ".join(sorted(ALLOWED_CITATION_KINDS)),
         )
@@ -322,8 +295,8 @@ You produce ONE concise markdown edit proposal for a single domain page.
 You MUST respond with a single JSON object — no prose, no markdown fence.
 
 Constraints you MUST obey:
-- Only cite memories and hypotheses that appear in the provided context.
-- Every `mem:<id>` or `hyp:<id>` you write in `new_content` MUST come from
+- Only cite memories that appear in the provided context.
+- Every `mem:<id>` you write in `new_content` MUST come from
   the context; fabricating IDs will be rejected.
 - At least one citation is required. Preferably two or more.
 - Keep `new_content` under 4000 characters.
@@ -332,7 +305,7 @@ Constraints you MUST obey:
   `new_content`. The applier will place the heading for you.
 - If the evidence is thin or contradictory, prefer `append_section` with
   a hedged section like "## Open questions" over a full `replace`.
-- Never touch hypothesis mirror pages, the index, the log, or AGENTS.md.
+- Never touch the index, the log, or AGENTS.md.
   Your target is ALWAYS the domain page provided.
 
 When in doubt, refuse by returning an empty `new_content` — the
@@ -354,10 +327,6 @@ Allowed citation kinds: {allowed_citation_kinds}
 {memories}
 --- End memories ---
 
---- Active hypotheses in this domain ---
-{hypotheses}
---- End hypotheses ---
-
 Produce a JSON object with this exact shape:
 
 {{
@@ -365,8 +334,7 @@ Produce a JSON object with this exact shape:
   "section_heading": "## ..." (required iff operation is append_section),
   "new_content": "...",
   "citations": [
-    {{"kind": "mem", "id": <int>}},
-    {{"kind": "hyp", "id": "<id>"}}
+    {{"kind": "mem", "id": <int>}}
   ],
   "rationale": "one sentence explaining why this edit is warranted"
 }}
@@ -397,20 +365,7 @@ def _format_memories(rows: list[sqlite3.Row]) -> str:
             content = content[:237] + "..."
         trust = row["source_trust"]
         trust_str = f" (trust {trust:.2f})" if isinstance(trust, (int, float)) else ""
-        support = _col(row, "supports_hypothesis")
-        support_str = f" supports=hyp:{support}" if support else ""
-        lines.append(f"- mem:{row['id']}{trust_str}{support_str} — {content}")
-    return "\n".join(lines)
-
-
-def _format_hypotheses(rows: list[sqlite3.Row]) -> str:
-    lines: list[str] = []
-    for row in rows:
-        conf = row["confidence"]
-        conf_str = f" conf={conf:.2f}" if isinstance(conf, (int, float)) else ""
-        lines.append(
-            f"- hyp:{row['id']} [{row['status']}]{conf_str} — {row['title']}"
-        )
+        lines.append(f"- mem:{row['id']}{trust_str} — {content}")
     return "\n".join(lines)
 
 

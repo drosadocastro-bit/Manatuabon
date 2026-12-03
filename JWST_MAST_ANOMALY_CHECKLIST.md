@@ -1,5 +1,7 @@
 # JWST MAST Anomaly Retrieval Checklist
 
+> **December 2026:** the hypothesis engine (LLM ingest linking, council, revision loop, confidence decay, evidence requests) was removed. Sections about hypotheses and the council are historical.
+
 Purpose: collect the minimum evidence package needed to review a held JWST infrared-anomaly hypothesis in Manatuabon without mixing in unrelated datasets.
 
 ## Scope

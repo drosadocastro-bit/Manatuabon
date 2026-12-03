@@ -8,7 +8,6 @@ from datetime import datetime
 from pathlib import Path
 
 from manatuabon.importers.anomaly.base_anomaly_detector import (
-    StructuredBundleOnlyNemotron,
     iso_timestamp,
     sanitize_filename,
     _coerce_float,
@@ -25,7 +24,7 @@ from manatuabon.importers.anomaly.base_anomaly_detector import (
     AGENT_LOG_FILE,
 )
 
-from openuniverse_snapshot_importer import OPENUNIVERSE_ACKNOWLEDGEMENT
+from manatuabon.importers.openuniverse_snapshot_importer import OPENUNIVERSE_ACKNOWLEDGEMENT
 
 
 BENCHMARK_AXES = [
@@ -188,9 +187,6 @@ def build_anomaly_benchmark_profile(source_bundle: dict) -> dict:
 def build_anomaly_benchmark_bundle(
     source_bundle: dict,
     profile: dict,
-    *,
-    supports_hypothesis: str | None = None,
-    hypothesis_focus: str | None = None,
 ) -> dict:
     target = source_bundle.get("target") if isinstance(source_bundle.get("target"), dict) else {}
     name = str(profile.get("dataset") or target.get("name") or "synthetic benchmark").strip()
@@ -221,8 +217,6 @@ def build_anomaly_benchmark_bundle(
         "topics": topics,
         "anomalies": anomalies,
         "significance": significance,
-        "supports_hypothesis": supports_hypothesis,
-        "challenges_hypothesis": None,
         "domain_tags": domain_tags,
         "source_catalogs": [
             "Synthetic benchmark bundle",
@@ -239,9 +233,7 @@ def build_anomaly_benchmark_bundle(
             "benchmark_profile": profile,
             "source_target": target,
         },
-        "new_hypothesis": None,
         "manatuabon_context": {
-            "hypothesis_focus": hypothesis_focus,
             "acknowledgement": OPENUNIVERSE_ACKNOWLEDGEMENT,
             "simulation_only": True,
             "recommended_mode": "evidence_only",
@@ -272,8 +264,6 @@ def ingest_anomaly_benchmark_bundle(bundle_path: Path, *, db_path: Path, agent_l
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Build deterministic anomaly benchmark bundles from synthetic structured ingest files.")
     parser.add_argument("--bundle", required=True, help="Path to a synthetic structured_ingest_v1 bundle, such as openuniverse_snapshot_bundle_*.json")
-    parser.add_argument("--supports-hypothesis", default=None, help="Optional existing hypothesis ID to link the benchmark memory to")
-    parser.add_argument("--hypothesis-focus", default=None, help="Optional context label stored in bundle metadata")
     add_common_snapshot_args(parser)
     return parser.parse_args()
 
@@ -287,8 +277,6 @@ def main() -> int:
     benchmark_bundle = build_anomaly_benchmark_bundle(
         source_bundle,
         profile,
-        supports_hypothesis=args.supports_hypothesis,
-        hypothesis_focus=args.hypothesis_focus,
     )
     raw_path, bundle_json, bundle_md = write_anomaly_benchmark_files(profile, benchmark_bundle, Path(args.inbox), label)
     return run_ingest_cli(args, bundle_json, raw_path=raw_path, bundle_md=bundle_md, raw_label="Raw anomaly profile")

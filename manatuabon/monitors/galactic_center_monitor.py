@@ -99,7 +99,6 @@ def make_bundle(
     domain_tags: list[str],
     significance: float,
     entities: list[str],
-    supports_hypothesis: str | None,
     structured_evidence: dict,
     url: str = "",
 ) -> dict:
@@ -113,7 +112,6 @@ def make_bundle(
         "entities":           entities,
         "significance":       significance,
         "domain_tags":        domain_tags,
-        "supports_hypothesis": supports_hypothesis,
         "structured_evidence": structured_evidence,
         "ingested_at":        datetime.now(timezone.utc).isoformat(),
     }
@@ -251,7 +249,6 @@ def seed_eht_bundles(inbox: Path, seen: set, dry_run: bool = False) -> list[str]
             domain_tags         = b["domain_tags"],
             significance        = b["significance"],
             entities            = b["entities"],
-            supports_hypothesis = None,   # ingest agent will match
             structured_evidence = b["structured_evidence"],
         )
         if not dry_run:
@@ -356,7 +353,6 @@ def process_arxiv_entry(entry: dict) -> dict:
         domain_tags         = domain_tags,
         significance        = sig,
         entities            = entities,
-        supports_hypothesis = None,
         structured_evidence = {
             "arxiv_id":   entry["id"],
             "title":      title,
@@ -414,7 +410,6 @@ def process_zenodo_entry(entry: dict) -> dict:
         domain_tags         = ["eht", "galactic_center", "data_release"],
         significance        = 0.92,
         entities            = ["EHT", "Sgr A*"],
-        supports_hypothesis = None,
         structured_evidence = {
             "title":       title,
             "description": desc,
@@ -493,7 +488,6 @@ def process_atel_entry(entry: dict) -> dict:
         domain_tags         = domain_tags,
         significance        = sig,
         entities            = ["Sgr A*"],
-        supports_hypothesis = None,
         structured_evidence = {
             "title":       title,
             "description": desc,
@@ -588,7 +582,6 @@ class GalacticCenterMonitor(BaseWorker):
                     domain_tags         = b["domain_tags"],
                     significance        = b["significance"],
                     entities            = b["entities"],
-                    supports_hypothesis = None,
                     structured_evidence = b["structured_evidence"],
                 )
                 if self._drop(bundle, b["id"], prefix="eht_seed"):

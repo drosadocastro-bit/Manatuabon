@@ -61,8 +61,6 @@ through `nanograv_snapshot_importer.py` and is cross-referenced under
 - Electromagnetic counterpart ingest happens through the relevant band's
   importer (e.g. [sgra](sgra.md) when a γ-ray event is spatially / temporally
   coincident)
-- Council hypotheses tagged `gravitational_waves` are auto-linked from
-  [../index.md](../index.md)
 - Crustal-failure ↔ GW continuous-wave connection: see
   [pulsars](pulsars.md) §3
 

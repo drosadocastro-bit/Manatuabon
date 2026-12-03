@@ -2,14 +2,12 @@
 
 Covers:
   - score_source_trust: single/multiple catalogs, payload_type, unknown sources
-  - compute_evidence_trust_cap: no evidence, single, multiple, mixed tiers
   - _lookup_source: case-insensitive, substring, miss
 """
 
 import pytest
 from manatuabon.governance.source_trust import (
     score_source_trust,
-    compute_evidence_trust_cap,
     _lookup_source,
 )
 from manatuabon.schema_constants import (
@@ -91,48 +89,6 @@ class TestScoreSourceTrust:
 
 
 # ── compute_evidence_trust_cap ────────────────────────────────────────
-
-class TestComputeEvidenceTrustCap:
-
-    def test_no_evidence_returns_default(self):
-        cap, reason = compute_evidence_trust_cap([])
-        assert cap == SOURCE_TRUST_DEFAULT
-        assert "no linked" in reason
-
-    def test_single_source_returns_that_trust(self):
-        cap, reason = compute_evidence_trust_cap([TRUST_TIER_A])
-        assert cap == TRUST_TIER_A
-        assert "single source" in reason
-
-    def test_two_same_tier_returns_same(self):
-        cap, _ = compute_evidence_trust_cap([TRUST_TIER_B, TRUST_TIER_B])
-        assert cap == TRUST_TIER_B
-
-    def test_mixed_tiers_returns_mean(self):
-        cap, reason = compute_evidence_trust_cap([TRUST_TIER_A, TRUST_TIER_C])
-        expected = round((TRUST_TIER_A + TRUST_TIER_C) / 2, 3)
-        assert cap == expected
-        assert "2 sources" in reason
-
-    def test_many_sources_corroboration(self):
-        scores = [TRUST_TIER_A, TRUST_TIER_B, TRUST_TIER_C]
-        cap, reason = compute_evidence_trust_cap(scores)
-        expected = round(sum(scores) / len(scores), 3)
-        assert cap == expected
-        assert "3 sources" in reason
-
-    def test_all_low_trust_stays_low(self):
-        cap, _ = compute_evidence_trust_cap([TRUST_TIER_F, TRUST_TIER_F])
-        assert cap == TRUST_TIER_F
-
-    def test_cap_never_exceeds_one(self):
-        cap, _ = compute_evidence_trust_cap([1.0, 1.0, 1.0])
-        assert cap <= 1.0
-
-    def test_cap_never_below_zero(self):
-        cap, _ = compute_evidence_trust_cap([0.0])
-        assert cap >= 0.0
-
 
 # ── _lookup_source (internal) ─────────────────────────────────────────
 

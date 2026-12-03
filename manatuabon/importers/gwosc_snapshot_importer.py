@@ -10,7 +10,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from manatuabon.importers.base_snapshot_importer import (
-    StructuredBundleOnlyNemotron,
     iso_timestamp,
     sanitize_filename,
     write_snapshot_files,
@@ -127,10 +126,6 @@ def collect_gwosc_event_version_snapshot(
 
 def build_gwosc_snapshot_bundle(
     snapshot: dict,
-    *,
-    supports_hypothesis: str | None = None,
-    hypothesis_focus: str | None = None,
-    allow_new_hypothesis: bool = True,
 ) -> dict:
     record = snapshot.get("record", {}) if isinstance(snapshot.get("record"), dict) else {}
     related = snapshot.get("related", {}) if isinstance(snapshot.get("related"), dict) else {}
@@ -195,8 +190,6 @@ def build_gwosc_snapshot_bundle(
         "topics": ["GWOSC release metadata", "gravitational-wave events", record.get("catalog") or "event catalog", record.get("run") or "observing run"],
         "anomalies": anomalies,
         "significance": significance,
-        "supports_hypothesis": supports_hypothesis,
-        "challenges_hypothesis": None,
         "domain_tags": sorted(set(domain_tags)),
         "source_catalogs": ["GWOSC API", DEFAULT_GWOSC_API_ROOT],
         "target": {
@@ -205,20 +198,7 @@ def build_gwosc_snapshot_bundle(
             "kind": snapshot.get("kind"),
         },
         "structured_evidence": structured_evidence,
-        "new_hypothesis": None if (supports_hypothesis or not allow_new_hypothesis) else {
-            "title": f"GWOSC release snapshot: {event_version}",
-            "body": " ".join([
-                summary,
-                "Use this release snapshot as public event evidence and reproducibility context rather than as an autonomous conclusion.",
-            ]),
-            "confidence": 0.62,
-            "predictions": [
-                "Future released versions of the same GWOSC event should preserve the core event identity while changing parameter, timeline, or file inventories only when a new version is published.",
-                "If GraceDB and GWOSC remain linked through the same grace_id, public-release metadata and analyst-workflow metadata should remain mutually traceable.",
-            ],
-        },
         "manatuabon_context": {
-            "hypothesis_focus": hypothesis_focus,
             "acknowledgement": GWOSC_ACKNOWLEDGEMENT,
             "api_root": DEFAULT_GWOSC_API_ROOT,
         },
@@ -257,9 +237,6 @@ def main() -> int:
     )
     bundle = build_gwosc_snapshot_bundle(
         snapshot,
-        supports_hypothesis=args.supports_hypothesis,
-        hypothesis_focus=args.hypothesis_focus,
-        allow_new_hypothesis=not args.evidence_only,
     )
     raw_path, bundle_json, bundle_md = write_gwosc_snapshot_files(snapshot, bundle, Path(args.inbox), event_version)
     print(f"Raw snapshot written: {raw_path}")
@@ -273,9 +250,6 @@ def main() -> int:
         )
         print(f"Ingested memory #{ingested['id']} into DB: {Path(args.db)}")
         print(f"Ingest summary: {ingested['summary']}")
-        generated = ingested.get("hypothesis_generated") or {}
-        if generated.get("id") and generated.get("title"):
-            print(f"Generated hypothesis: {generated['id']} - {generated['title']}")
     return 0
 
 

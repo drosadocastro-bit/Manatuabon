@@ -1,7 +1,7 @@
 # ADR-004: Council Reviewer Count and Composition
 
 ## Status
-Accepted
+Superseded (December 2026): the hypothesis engine, including this component, was removed. Kept as a historical record.
 
 ## Date
 2026-04-12

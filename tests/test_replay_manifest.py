@@ -4,13 +4,13 @@ import json
 import tempfile
 from pathlib import Path
 
-from gaia_panstarrs_anomaly_worker import (
+from manatuabon.importers.anomaly.gaia_panstarrs_anomaly_worker import (
     build_gaia_panstarrs_anomaly_bundle,
     build_gaia_panstarrs_anomaly_profile,
     write_gaia_panstarrs_anomaly_files,
 )
-from gaia_snapshot_importer import build_gaia_snapshot_bundle, write_gaia_snapshot_files
-from panstarrs_snapshot_importer import build_panstarrs_snapshot_bundle, write_panstarrs_snapshot_files
+from manatuabon.importers.gaia_snapshot_importer import build_gaia_snapshot_bundle, write_gaia_snapshot_files
+from manatuabon.importers.panstarrs_snapshot_importer import build_panstarrs_snapshot_bundle, write_panstarrs_snapshot_files
 from replay_manifest import load_manifest, run_manifest
 
 
@@ -77,12 +77,12 @@ def test_run_manifest_replays_gaia_panstarrs():
         tmp_path = Path(tmpdir)
         db_path = tmp_path / "manatuabon.db"
         agent_log_path = tmp_path / "agent_log.json"
-        from db_init import ensure_runtime_db
+        from manatuabon.db.db_init import ensure_runtime_db
         ensure_runtime_db(db_path, migrate=False).close()
 
-        gaia_bundle = build_gaia_snapshot_bundle(GAIA_SNAPSHOT, allow_new_hypothesis=False)
+        gaia_bundle = build_gaia_snapshot_bundle(GAIA_SNAPSHOT)
         _, gaia_json, _ = write_gaia_snapshot_files(GAIA_SNAPSHOT, gaia_bundle, tmp_path, "gaia")
-        pan_bundle = build_panstarrs_snapshot_bundle(PANSTARRS_SNAPSHOT, allow_new_hypothesis=False)
+        pan_bundle = build_panstarrs_snapshot_bundle(PANSTARRS_SNAPSHOT)
         _, pan_json, _ = write_panstarrs_snapshot_files(PANSTARRS_SNAPSHOT, pan_bundle, tmp_path, "pan")
 
         manifest = {

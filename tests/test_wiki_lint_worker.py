@@ -2,7 +2,6 @@
 
 Covers:
   - Happy path: no findings → report written, no inbox bundle.
-  - Orphan hypothesis: finding emitted + evidence_request bundle dropped.
   - Missing DB: check degrades gracefully to zero findings.
 """
 
@@ -59,15 +58,9 @@ def _make_worker(tmp_path: Path) -> WikiLintWorker:
 def test_no_findings_writes_report_and_no_inbox(tmp_path: Path) -> None:
     worker = _make_worker(tmp_path)
     conn = _init_db(Path(worker.db_path))
-    # Hypothesis with a supporting memory → not orphan
     conn.execute(
-        "INSERT INTO hypotheses (id, title, status) VALUES (?, ?, ?)",
-        ("hyp_ok", "Supported hypothesis", "active"),
-    )
-    conn.execute(
-        "INSERT INTO memories (timestamp, content, supports_hypothesis) "
-        "VALUES (?, ?, ?)",
-        ("2026-04-17T00:00:00Z", "supporting evidence", "hyp_ok"),
+        "INSERT INTO memories (timestamp, content) VALUES (?, ?)",
+        ("2026-04-17T00:00:00Z", "an observation"),
     )
     conn.commit()
     conn.close()
@@ -81,40 +74,6 @@ def test_no_findings_writes_report_and_no_inbox(tmp_path: Path) -> None:
     # log.md appended with a lint entry
     log_md = (tmp_path / "wiki" / "log.md").read_text(encoding="utf-8")
     assert "] lint | wiki_lint sweep — 0 findings" in log_md
-
-
-def test_orphan_active_hypothesis_emits_finding_and_bundle(tmp_path: Path) -> None:
-    worker = _make_worker(tmp_path)
-    conn = _init_db(Path(worker.db_path))
-    conn.execute(
-        "INSERT INTO hypotheses (id, title, status) VALUES (?, ?, ?)",
-        ("hyp_orphan", "Active but no support", "active"),
-    )
-    conn.execute(
-        "INSERT INTO hypotheses (id, title, status) VALUES (?, ?, ?)",
-        ("hyp_rejected", "Rejected — should be skipped", "rejected"),
-    )
-    conn.commit()
-    conn.close()
-
-    report = worker.run_once()
-
-    assert report["findings_total"] == 1
-    finding = report["findings"][0]
-    assert finding["check"] == "orphan_active_hypothesis"
-    assert finding["hypothesis_id"] == "hyp_orphan"
-
-    bundles = list((tmp_path / "inbox").glob("wiki_lint_*.json"))
-    assert len(bundles) == 1
-    bundle = json.loads(bundles[0].read_text(encoding="utf-8"))
-    assert bundle["payload_type"] == "evidence_request_batch_v1"
-    assert bundle["status"] == "pending"
-    assert len(bundle["requests"]) == 1
-    assert bundle["requests"][0]["hypothesis_id"] == "hyp_orphan"
-
-    log_md = (tmp_path / "wiki" / "log.md").read_text(encoding="utf-8")
-    assert "] lint | wiki_lint sweep — 1 finding" in log_md
-    assert "- refs: hyp:hyp_orphan" in log_md
 
 
 def test_missing_db_degrades_gracefully(tmp_path: Path) -> None:
@@ -135,13 +94,9 @@ def test_dry_run_writes_nothing(tmp_path: Path) -> None:
     wiki.mkdir()
     worker = WikiLintWorker(db_path=db, inbox_path=inbox, wiki_path=wiki, dry_run=True)
 
-    conn = _init_db(db)
-    conn.execute(
-        "INSERT INTO hypotheses (id, title, status) VALUES (?, ?, ?)",
-        ("hyp_orphan", "Active but no support", "active"),
-    )
-    conn.commit()
-    conn.close()
+    _init_db(db).close()
+    (wiki / "domains").mkdir()
+    (wiki / "domains" / "sgra.md").write_text("cites mem:999999", encoding="utf-8")
 
     report = worker.run_once()
     assert report["findings_total"] == 1

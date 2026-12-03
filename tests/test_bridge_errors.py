@@ -16,7 +16,7 @@ from aiohttp.test_utils import AioHTTPTestCase, unittest_run_loop
 
 def test_error_response_shape():
     """error_response returns the standard {error, detail} envelope."""
-    from manatuabon_bridge import error_response
+    from manatuabon.bridge.manatuabon_bridge import error_response
     resp = error_response("bad_request", "Missing field", 400)
     body = json.loads(resp.body)
     assert body == {"error": "bad_request", "detail": "Missing field"}
@@ -25,7 +25,7 @@ def test_error_response_shape():
 
 def test_error_response_default_status():
     """error_response defaults to 500 when status is omitted."""
-    from manatuabon_bridge import error_response
+    from manatuabon.bridge.manatuabon_bridge import error_response
     resp = error_response("internal_error", "Something broke")
     assert resp.status == 500
     body = json.loads(resp.body)
@@ -34,7 +34,7 @@ def test_error_response_default_status():
 
 def test_error_response_content_type():
     """error_response returns application/json."""
-    from manatuabon_bridge import error_response
+    from manatuabon.bridge.manatuabon_bridge import error_response
     resp = error_response("not_found", "Nope", 404)
     assert resp.content_type == "application/json"
 
@@ -45,10 +45,8 @@ def test_error_response_content_type():
 
 EXPECTED_CODES = [
     "bad_request",
-    "not_found",
     "internal_error",
     "bad_gateway",
-    "service_unavailable",
 ]
 
 

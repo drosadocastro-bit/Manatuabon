@@ -10,7 +10,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from manatuabon.importers.base_snapshot_importer import (
-    StructuredBundleOnlyNemotron,
     iso_timestamp,
     sanitize_filename,
     write_snapshot_files,
@@ -136,10 +135,6 @@ def collect_openuniverse_snapshot(dataset: str | None = None, *, manifest_url: s
 
 def build_openuniverse_snapshot_bundle(
     snapshot: dict,
-    *,
-    supports_hypothesis: str | None = None,
-    hypothesis_focus: str | None = None,
-    allow_new_hypothesis: bool = False,
 ) -> dict:
     manifest = snapshot.get("manifest", {}) if isinstance(snapshot.get("manifest"), dict) else {}
     resources = snapshot.get("resources") or []
@@ -203,8 +198,6 @@ def build_openuniverse_snapshot_bundle(
         "topics": topics,
         "anomalies": anomalies,
         "significance": significance,
-        "supports_hypothesis": supports_hypothesis,
-        "challenges_hypothesis": None,
         "domain_tags": sorted(set(domain_tags)),
         "source_catalogs": ["AWS Open Data Registry", snapshot.get("manifest_url")],
         "target": {
@@ -213,20 +206,7 @@ def build_openuniverse_snapshot_bundle(
             "kind": snapshot.get("kind"),
         },
         "structured_evidence": structured_evidence,
-        "new_hypothesis": None if (supports_hypothesis or not allow_new_hypothesis) else {
-            "title": f"Synthetic anomaly benchmark: {name}",
-            "body": " ".join([
-                summary,
-                "Use this only to generate or test anomaly-detection workflows, not as direct evidence for astrophysical claims.",
-            ]),
-            "confidence": 0.35,
-            "predictions": [
-                "A robust anomaly-detection pipeline should distinguish synthetic truth products from calibrated noisy images without collapsing them into the same class.",
-                "Cross-survey features extracted from matched Roman and Rubin simulations should help benchmark false-positive rates before applying models to observational data.",
-            ],
-        },
         "manatuabon_context": {
-            "hypothesis_focus": hypothesis_focus,
             "acknowledgement": OPENUNIVERSE_ACKNOWLEDGEMENT,
             "simulation_only": True,
             "recommended_mode": "evidence_only",
@@ -246,7 +226,6 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Fetch OpenUniverse-style synthetic dataset manifests and write Manatuabon anomaly benchmark bundles.")
     parser.add_argument("--dataset", choices=sorted(OPEN_DATA_REGISTRY_PRESETS), default=None, help="Built-in synthetic dataset preset")
     parser.add_argument("--manifest-url", default=None, help="Raw YAML manifest URL from the AWS Open Data Registry GitHub repository")
-    parser.add_argument("--allow-new-hypothesis", action="store_true", help="Opt in to generating a hypothesis from synthetic benchmark metadata")
     add_common_snapshot_args(parser)
     return parser.parse_args()
 
@@ -257,9 +236,6 @@ def main() -> int:
     label = snapshot.get("object_id") or args.dataset or "openuniverse"
     bundle = build_openuniverse_snapshot_bundle(
         snapshot,
-        supports_hypothesis=args.supports_hypothesis,
-        hypothesis_focus=args.hypothesis_focus,
-        allow_new_hypothesis=args.allow_new_hypothesis,
     )
     raw_path, bundle_json, bundle_md = write_openuniverse_snapshot_files(snapshot, bundle, Path(args.inbox), label)
     return run_ingest_cli(args, bundle_json, raw_path=raw_path, bundle_md=bundle_md, raw_label="Raw snapshot")

@@ -129,10 +129,9 @@ def test_writes_bundle_to_pending_when_llm_returns_valid(env):
     response = json.dumps({
         "operation": "append_section",
         "section_heading": "## Fresh synthesis",
-        "new_content": "- `mem:1` shows activity; see `hyp:H-SGRA-1`.",
+        "new_content": "- `mem:1` shows activity.",
         "citations": [
             {"kind": "mem", "id": 1},
-            {"kind": "hyp", "id": "H-SGRA-1"},
         ],
         "rationale": "Four new memories since last edit warrant a note.",
     })
@@ -145,7 +144,7 @@ def test_writes_bundle_to_pending_when_llm_returns_valid(env):
     assert summary["status"] == "proposed"
     assert summary["domain"] == "sgra"
     assert summary["operation"] == "append_section"
-    assert summary["citations"] == 2
+    assert summary["citations"] == 1
     pending = env["wiki"] / "proposals" / "pending"
     files = list(pending.glob("*.json"))
     assert len(files) == 1
@@ -230,7 +229,7 @@ def test_response_with_fabricated_citation_refused(env):
     bad = json.dumps({
         "operation": "replace",
         "new_content": "body citing mem:1",
-        "citations": [{"kind": "hyp", "id": "H-GHOST"}],
+        "citations": [{"kind": "mem", "id": 999999}],
         "rationale": "synthesis",
     })
     worker = WikiSynthesisWorker(
@@ -240,7 +239,7 @@ def test_response_with_fabricated_citation_refused(env):
     )
     summary = worker.run_once()
     assert summary["status"] == "rejected"
-    assert "unresolved_citation_hyp" in summary["reason"]
+    assert "unresolved_citation_mem" in summary["reason"]
 
 
 def test_response_with_fabricated_content_ref_refused(env):

@@ -8,7 +8,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from manatuabon.importers.base_snapshot_importer import (
-    StructuredBundleOnlyNemotron,
     iso_timestamp,
     sanitize_filename,
     write_snapshot_files,
@@ -20,7 +19,7 @@ from manatuabon.importers.base_snapshot_importer import (
 
 import requests
 
-from extinction_lookup import galactic_ebv
+from manatuabon.fetchers.extinction_lookup import galactic_ebv
 
 
 PANSTARRS_MEAN_API_URL = "https://catalogs.mast.stsci.edu/api/v0.1/panstarrs/dr2/mean.json"
@@ -207,10 +206,6 @@ def collect_panstarrs_snapshot(
 
 def build_panstarrs_snapshot_bundle(
     snapshot: dict,
-    *,
-    supports_hypothesis: str | None = None,
-    hypothesis_focus: str | None = None,
-    allow_new_hypothesis: bool = False,
 ) -> dict:
     query = snapshot.get("query", {}) if isinstance(snapshot.get("query"), dict) else {}
     summary = snapshot.get("summary", {}) if isinstance(snapshot.get("summary"), dict) else {}
@@ -254,8 +249,6 @@ def build_panstarrs_snapshot_bundle(
         "topics": ["Pan-STARRS DR2", "wide-field optical survey", "catalog snapshot", "photometry"],
         "anomalies": anomalies,
         "significance": significance,
-        "supports_hypothesis": supports_hypothesis,
-        "challenges_hypothesis": None,
         "domain_tags": ["observations", "optical_surveys", "panstarrs"],
         "source_catalogs": ["Pan-STARRS DR2", "https://catalogs.mast.stsci.edu/panstarrs/"],
         "target": {
@@ -269,20 +262,7 @@ def build_panstarrs_snapshot_bundle(
             "detection_rich_count": detection_rich_count,
             "objects": objects,
         },
-        "new_hypothesis": None if (supports_hypothesis or not allow_new_hypothesis) else {
-            "title": f"Pan-STARRS observational snapshot near RA {query.get('ra_center')}",
-            "body": " ".join([
-                bundle_summary,
-                "Treat this as provenance-rich wide-field catalog context that should guide follow-up rather than autonomous acceptance.",
-            ]),
-            "confidence": 0.45,
-            "predictions": [
-                "Repeated Pan-STARRS snapshots for the same cone should preserve a stable multiband core object set unless query limits change.",
-                "Objects with multi-band photometry and repeated detections can help rank optical anomaly follow-up against Gaia or SDSS context.",
-            ],
-        },
         "manatuabon_context": {
-            "hypothesis_focus": hypothesis_focus,
             "acknowledgement": PANSTARRS_ACKNOWLEDGEMENT,
             "recommended_mode": "evidence_only",
         },
@@ -320,9 +300,6 @@ def main() -> int:
     label = f"{args.ra_center}_{args.dec_center}"
     bundle = build_panstarrs_snapshot_bundle(
         snapshot,
-        supports_hypothesis=args.supports_hypothesis,
-        hypothesis_focus=args.hypothesis_focus,
-        allow_new_hypothesis=not args.evidence_only,
     )
     raw_path, bundle_json, bundle_md = write_panstarrs_snapshot_files(snapshot, bundle, Path(args.inbox), label)
     return run_ingest_cli(args, bundle_json, raw_path=raw_path, bundle_md=bundle_md, raw_label="Raw snapshot")

@@ -9,7 +9,6 @@ from datetime import datetime
 from pathlib import Path
 
 from manatuabon.importers.anomaly.base_anomaly_detector import (
-    StructuredBundleOnlyNemotron,
     iso_timestamp,
     sanitize_filename,
     _coerce_float,
@@ -231,13 +230,10 @@ def build_gaia_ztf_anomaly_bundle(profile: dict) -> dict:
         "topics": ["observational anomaly triage", "Gaia astrometry", "ZTF time-domain metadata", "cross-survey review"],
         "anomalies": anomalies,
         "significance": significance,
-        "supports_hypothesis": None,
-        "challenges_hypothesis": None,
         "domain_tags": ["observations", "anomaly_detection", "gaia", "ztf", "cross_match"],
         "source_catalogs": ["Gaia DR3", "ZTF via IRSA"],
         "target": {"name": "Gaia DR3 vs ZTF", "input_target": "Gaia DR3:ZTF", "kind": "observational_cross_match"},
         "structured_evidence": {"anomaly_profile": profile},
-        "new_hypothesis": None,
         "manatuabon_context": {
             "acknowledgement": GAIA_ZTF_ACKNOWLEDGEMENT,
             "recommended_mode": "evidence_only",

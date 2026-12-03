@@ -1,1 +1,1 @@
-"""Manatuabon governance — hypothesis council, evidence hunting, confidence decay."""
+"""Manatuabon governance — source trust scoring for ingested memories."""

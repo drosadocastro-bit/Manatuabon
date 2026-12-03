@@ -8,7 +8,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from manatuabon.importers.base_snapshot_importer import (
-    StructuredBundleOnlyNemotron,
     iso_timestamp,
     sanitize_filename,
     write_snapshot_files,
@@ -109,10 +108,6 @@ def collect_mast_snapshot(
 
 def build_mast_snapshot_bundle(
     snapshot: dict,
-    *,
-    supports_hypothesis: str | None = None,
-    hypothesis_focus: str | None = None,
-    allow_new_hypothesis: bool = False,
 ) -> dict:
     query = snapshot.get("query", {}) if isinstance(snapshot.get("query"), dict) else {}
     observations = snapshot.get("observations", []) if isinstance(snapshot.get("observations"), list) else []
@@ -148,8 +143,6 @@ def build_mast_snapshot_bundle(
         "topics": ["MAST archive", "space observations", *(collections[:3])],
         "anomalies": anomalies,
         "significance": significance,
-        "supports_hypothesis": supports_hypothesis,
-        "challenges_hypothesis": None,
         "domain_tags": ["observations", "space_telescopes", "mast"],
         "source_catalogs": ["MAST", "https://mast.stsci.edu"],
         "target": {
@@ -163,20 +156,7 @@ def build_mast_snapshot_bundle(
             "observations": observations,
             "instruments": instruments,
         },
-        "new_hypothesis": None if (supports_hypothesis or not allow_new_hypothesis) else {
-            "title": f"MAST observational snapshot: {target}",
-            "body": " ".join([
-                summary,
-                "Treat this as provenance-rich observation context that may guide follow-up rather than autonomous acceptance.",
-            ]),
-            "confidence": 0.46,
-            "predictions": [
-                "Repeated MAST snapshots for the same target should return a stable core observation set unless new public products are released.",
-                "Targets with unusual filter or exposure combinations may justify instrument-level anomaly review, not automatic scientific claims.",
-            ],
-        },
         "manatuabon_context": {
-            "hypothesis_focus": hypothesis_focus,
             "acknowledgement": MAST_ACKNOWLEDGEMENT,
             "recommended_mode": "evidence_only",
         },
@@ -212,9 +192,6 @@ def main() -> int:
     )
     bundle = build_mast_snapshot_bundle(
         snapshot,
-        supports_hypothesis=args.supports_hypothesis,
-        hypothesis_focus=args.hypothesis_focus,
-        allow_new_hypothesis=not args.evidence_only,
     )
     raw_path, bundle_json, bundle_md = write_mast_snapshot_files(snapshot, bundle, Path(args.inbox), args.target)
     return run_ingest_cli(args, bundle_json, raw_path=raw_path, bundle_md=bundle_md, raw_label="Raw snapshot")

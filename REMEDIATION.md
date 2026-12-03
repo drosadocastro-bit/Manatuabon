@@ -1,5 +1,7 @@
 # Manatuabon — AI Debt Remediation Plan
 
+> **December 2026:** the hypothesis engine (LLM ingest linking, council, revision loop, confidence decay, evidence requests) was removed. Sections about hypotheses and the council are historical.
+
 **Status:** Active  
 **Date:** April 14, 2026  
 **Owner:** Danny + Copilot  
