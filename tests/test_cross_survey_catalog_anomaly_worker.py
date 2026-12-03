@@ -1,9 +1,9 @@
 import tempfile
 from pathlib import Path
 
-from db_init import ensure_runtime_db
-from manatuabon_agent import MemoryManager
-from cross_survey_catalog_anomaly_worker import (
+from manatuabon.db.db_init import ensure_runtime_db
+from manatuabon.core.memory_manager import MemoryManager
+from manatuabon.importers.anomaly.cross_survey_catalog_anomaly_worker import (
     build_cross_survey_catalog_bundle,
     build_cross_survey_catalog_profile,
     ingest_cross_survey_catalog_bundle,
@@ -102,14 +102,12 @@ def test_direct_cross_survey_catalog_ingest_populates_runtime_db_without_auto_hy
 
         memory = MemoryManager(db_path)
         memories = memory.get_memories()
-        hypotheses = memory.get_all_hypotheses(normalized=True)
         del memory
 
     assert result is not None, result
     assert result["id"] == 1, result
-    assert result.get("hypothesis_generated") is None, result
+    assert "hypothesis_generated" not in result, result
     assert any(item["summary"].startswith("Cross-survey anomaly catalog profile") for item in memories), memories
-    assert not any(hypothesis["id"].startswith("AUTO-") for hypothesis in hypotheses), hypotheses
 
 
 def main():

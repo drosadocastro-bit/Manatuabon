@@ -1,9 +1,8 @@
 """
 Manatuabon Simulation Worker
 ─────────────────────────────────────────────────────────────────────────────
-Polls the simulations queue and evidence_requests table for quantitative gaps,
-runs deterministic Python physics engines, and drops structured_ingest_v1
-bundles into the inbox so the agent can ingest them as governed evidence.
+Polls the simulations queue, runs deterministic Python physics engines, and drops structured_ingest_v1
+bundles into the inbox so the agent can ingest them as simulation records.
 
 Physics engines (all run locally, no GPU needed):
   • orbital_confinement  — Sgr A* gravitational sphere of influence, S2
@@ -12,13 +11,11 @@ Physics engines (all run locally, no GPU needed):
                            luminosity floor for Sgr A* / M87
   • pulsar_glitch_stress — Vela crustal stress accumulation model and
                            next-glitch window prediction
-  • bayesian_update      — Generic likelihood × prior confidence update for
-                           any hypothesis given new evidence
 
 Usage:
-    python simulation_worker.py              # polling loop (60 s)
-    python simulation_worker.py --once       # single pass, then exit
-    python simulation_worker.py --run orbital_confinement H3
+    python -m manatuabon.workers.simulation_worker              # polling loop (60 s)
+    python -m manatuabon.workers.simulation_worker --once       # single pass, then exit
+    python -m manatuabon.workers.simulation_worker --run orbital_confinement
 """
 
 import argparse
@@ -39,7 +36,6 @@ __all__ = [
     "engine_orbital_confinement",
     "engine_accretion_physics",
     "engine_pulsar_glitch_stress",
-    "engine_bayesian_update",
     "build_bundle",
     "_classify",
     "_entities_for",
@@ -105,12 +101,6 @@ _PULSAR_KEYWORDS = {
     "pulsar", "glitch", "crustal", "vela", "superfluid", "pinning",
     "nuclear pasta", "stress", "neutron star crust",
 }
-_BAYESIAN_KEYWORDS = {
-    "bayesian", "confidence", "posterior", "prior", "update",
-    "probability", "credibility",
-}
-
-
 def _classify(text: str) -> str:
     """Return sim_type from free-text name/request."""
     t = text.lower()
@@ -120,8 +110,6 @@ def _classify(text: str) -> str:
         return "accretion_physics"
     if any(k in t for k in _PULSAR_KEYWORDS):
         return "pulsar_glitch_stress"
-    if any(k in t for k in _BAYESIAN_KEYWORDS):
-        return "bayesian_update"
     return "unknown"
 
 
@@ -230,15 +218,6 @@ def engine_orbital_confinement(params: dict) -> dict:
         f"distinguishing this environment from simple Keplerian dynamics."
     )
 
-    revised_hypothesis_text = (
-        "Sgr A* defines a gravitational sphere of influence (r_h ≈ "
-        f"{r_h_pc:.2f} pc) within which stellar kinematics are permanently dominated by "
-        "its gravity. The S-stars are not 'imprisoned' metaphorically — they are physically "
-        "captured via the Hills mechanism, with their orbital dynamics exhibiting measurable "
-        "general-relativistic deviations (Schwarzschild precession) not present in Keplerian "
-        "systems. This confinement zone is falsifiable: stars should exhibit precession "
-        "scaling as a⁻¹(1−e²)⁻¹, detectable with GRAVITY/VLT continued monitoring."
-    )
 
     return {
         "sim_type": "orbital_confinement",
@@ -263,14 +242,7 @@ def engine_orbital_confinement(params: dict) -> dict:
             "n_s_stars_within_r_h_estimate": n_s_stars_estimated,
         },
         "mechanism": mechanism_description,
-        "revised_hypothesis": revised_hypothesis_text,
         "testable_predictions": predictions,
-        "council_revisions_addressed": [
-            "Replaced anthropomorphic 'warden/imprisoned' with Gravitational Sphere of Influence",
-            "Schwarzschild precession provides a quantitative, falsifiable prediction (12.1 arcmin/orbit observed)",
-            "Hills mechanism gives a specific physical process for S-star capture",
-            "Observational signature: precession scaling with a⁻¹(1−e²)⁻¹ distinguishes active GSI from passive Keplerian gravity",
-        ],
         "recommended_next_evidence": [
             "GRAVITY Collaboration orbital data for S2, S62, S4716 (multi-star precession comparison)",
             "Hypervelocity star survey to find Hills-ejected counterparts to bound S-stars",
@@ -444,52 +416,6 @@ def engine_pulsar_glitch_stress(params: dict) -> dict:
     }
 
 
-def engine_bayesian_update(params: dict) -> dict:
-    """
-    Generic Bayesian hypothesis confidence update.
-    Given a prior confidence, new evidence reliability, and whether evidence
-    supports or challenges the hypothesis, compute the posterior.
-    """
-    prior = params.get("prior_confidence", 0.5)
-    evidence_reliability = params.get("evidence_reliability", 0.7)
-    evidence_supports = params.get("evidence_supports", True)
-    n_supporting = params.get("n_supporting_items", 1)
-    n_challenging = params.get("n_challenging_items", 0)
-
-    # Simple Bayesian update: L(E|H) × P(H) / P(E)
-    # P(E|H) = reliability if supports, (1-reliability) if challenges
-    # Iterate over evidence items
-    posterior = prior
-    for _ in range(n_supporting):
-        likelihood_given_h = evidence_reliability
-        likelihood_given_not_h = 1.0 - evidence_reliability
-        p_e = likelihood_given_h * posterior + likelihood_given_not_h * (1 - posterior)
-        posterior = (likelihood_given_h * posterior) / p_e if p_e > 0 else posterior
-
-    for _ in range(n_challenging):
-        likelihood_given_h = 1.0 - evidence_reliability
-        likelihood_given_not_h = evidence_reliability
-        p_e = likelihood_given_h * posterior + likelihood_given_not_h * (1 - posterior)
-        posterior = (likelihood_given_h * posterior) / p_e if p_e > 0 else posterior
-
-    posterior = max(0.01, min(0.99, posterior))
-    delta = posterior - prior
-
-    return {
-        "sim_type": "bayesian_update",
-        "inputs": params,
-        "results": {
-            "prior_confidence": round(prior, 4),
-            "posterior_confidence": round(posterior, 4),
-            "delta_confidence": round(delta, 4),
-            "direction": "supported" if delta > 0 else "challenged",
-            "n_supporting_items": n_supporting,
-            "n_challenging_items": n_challenging,
-            "evidence_reliability": evidence_reliability,
-        },
-    }
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # Bundle builder
 # ─────────────────────────────────────────────────────────────────────────────
@@ -497,15 +423,12 @@ def engine_bayesian_update(params: dict) -> dict:
 def build_bundle(sim_results: dict, task: dict) -> dict:
     """Format simulation results as a structured_ingest_v1 bundle."""
     sim_type = sim_results.get("sim_type", "simulation")
-    hyp_id = task.get("hypothesis_id")
     now = datetime.now(timezone.utc).isoformat()
 
-    # Significance: high for orbital/pulsar (real physics), medium for bayesian
     significance_map = {
         "orbital_confinement": 0.82,
         "accretion_physics": 0.78,
         "pulsar_glitch_stress": 0.80,
-        "bayesian_update": 0.60,
     }
     significance = significance_map.get(sim_type, 0.65)
 
@@ -514,7 +437,6 @@ def build_bundle(sim_results: dict, task: dict) -> dict:
         "orbital_confinement": ["sgra", "stellar_dynamics", "general_relativity"],
         "accretion_physics": ["sgra", "accretion", "agn"],
         "pulsar_glitch_stress": ["pulsars", "neutron_stars", "crustal_physics"],
-        "bayesian_update": ["epistemics", "hypothesis_council"],
     }
     domains = domain_map.get(sim_type, ["simulation"])
 
@@ -544,7 +466,7 @@ def build_bundle(sim_results: dict, task: dict) -> dict:
             f"Stress proxy Δν/ν = {results.get('stress_proxy_delta_nu_over_nu', '?')}."
         )
     else:
-        summary = f"Bayesian confidence update: prior {results.get('prior_confidence')} → posterior {results.get('posterior_confidence')} ({results.get('direction')})."
+        summary = f"Deterministic {sim_type.replace('_', ' ')} simulation (synthetic, not an observation)."
 
     # Build structured evidence items
     structured_evidence = {
@@ -554,9 +476,7 @@ def build_bundle(sim_results: dict, task: dict) -> dict:
         "outputs": results,
         "mechanism": sim_results.get("mechanism", ""),
         "testable_predictions": sim_results.get("testable_predictions", []),
-        "council_revisions_addressed": sim_results.get("council_revisions_addressed", []),
         "recommended_next_evidence": sim_results.get("recommended_next_evidence", []),
-        "revised_hypothesis_text": sim_results.get("revised_hypothesis", ""),
         "provenance": "Deterministic local simulation — Manatuabon simulation_worker.py",
         "data_quality": "SYNTHETIC_SIMULATION — not direct observation; use as quantitative framework only",
     }
@@ -569,19 +489,15 @@ def build_bundle(sim_results: dict, task: dict) -> dict:
         "topics": [sim_type.replace("_", " "), "deterministic simulation", "quantitative evidence"],
         "anomalies": [],
         "significance": significance,
-        "supports_hypothesis": hyp_id,
-        "challenges_hypothesis": None,
         "domain_tags": domains,
         "source_catalogs": ["Manatuabon simulation_worker.py", "deterministic_physics"],
         "target": {
             "name": task.get("name", sim_type),
-            "input_target": hyp_id or sim_type,
+            "input_target": sim_type,
             "category": "simulation",
         },
         "structured_evidence": structured_evidence,
-        "new_hypothesis": None,
         "manatuabon_context": {
-            "hypothesis_focus": hyp_id or "general",
             "simulation_type": sim_type,
             "generated_at": now,
             "acknowledgement": "Deterministic physics simulation — all constants from published literature.",
@@ -598,7 +514,7 @@ def _entities_for(sim_type: str, results: dict) -> list:
     if sim_type == "pulsar_glitch_stress":
         return ["PSR B0833-45", "Vela Pulsar", "crustal memory", "glitch window",
                 f"next window {results.get('next_glitch_window_open','?')}–{results.get('next_glitch_window_close','?')}"]
-    return ["hypothesis confidence", "Bayesian update"]
+    return [sim_type]
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -630,38 +546,6 @@ class SimulationWorker(BaseWorker):
             log.warning("Could not poll simulations table: %s", exc)
             return []
 
-    def scan_evidence_requests(self) -> list[dict]:
-        """
-        Find pending evidence_requests that look quantitative and auto-generate
-        simulation tasks for them. Returns synthetic task dicts.
-        """
-        tasks = []
-        try:
-            with self._conn() as conn:
-                rows = conn.execute(
-                    "SELECT * FROM evidence_requests WHERE status='pending'"
-                ).fetchall()
-        except Exception as exc:
-            log.warning("Could not scan evidence_requests: %s", exc)
-            return []
-
-        for r in rows:
-            r = dict(r)
-            text = (r.get("request_text") or "").lower()
-            sim_type = _classify(text)
-            if sim_type == "unknown":
-                continue
-            tasks.append({
-                "id": f"ER-SIM-{r['id']}",
-                "name": f"Auto-sim from evidence_request #{r['id']}",
-                "hypothesis_id": r.get("hypothesis_id"),
-                "sim_type": sim_type,
-                "parameters": json.dumps({}),
-                "source_evidence_request_id": r["id"],
-                "status": "pending",
-            })
-        return tasks
-
     # ── Dispatch ──────────────────────────────────────────────────────────────
 
     def dispatch(self, task: dict) -> dict | None:
@@ -683,14 +567,12 @@ class SimulationWorker(BaseWorker):
             or _classify(params.get("name", "") + " " + task.get("name", ""))
         )
 
-        log.info("Dispatching sim_type=%s for task %s (hyp=%s)",
-                 sim_type, task.get("id"), task.get("hypothesis_id"))
+        log.info("Dispatching sim_type=%s for task %s", sim_type, task.get("id"))
 
         engines = {
             "orbital_confinement": engine_orbital_confinement,
             "accretion_physics": engine_accretion_physics,
             "pulsar_glitch_stress": engine_pulsar_glitch_stress,
-            "bayesian_update": engine_bayesian_update,
         }
 
         engine = engines.get(sim_type)
@@ -710,8 +592,7 @@ class SimulationWorker(BaseWorker):
         """Write bundle to inbox/ and return the path."""
         sim_type = bundle.get("payload_type", "simulation").replace("simulation_bundle_", "")
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-        hyp_slug = (task.get("hypothesis_id") or "nohyp").replace("-", "_")
-        filename = f"simulation_bundle_{sim_type}_{hyp_slug}_{ts}.json"
+        filename = f"simulation_bundle_{sim_type}_{ts}.json"
         path = self.inbox_path / filename
         with open(path, "w", encoding="utf-8") as f:
             json.dump(bundle, f, indent=2, ensure_ascii=False)
@@ -745,7 +626,6 @@ class SimulationWorker(BaseWorker):
 
     def run_once(self):
         tasks = self.poll_simulations_queue()
-        tasks += self.scan_evidence_requests()
 
         if not tasks:
             log.info("No pending simulations.")
@@ -760,12 +640,11 @@ class SimulationWorker(BaseWorker):
             path = self.drop_simulation_bundle(bundle, task)
             self.mark_complete(task, path)
 
-    def run_named(self, sim_type: str, hypothesis_id: str | None = None):
+    def run_named(self, sim_type: str):
         """Run a specific engine by name and drop the bundle. Used for --run."""
         task = {
             "id": f"MANUAL-{uuid.uuid4().hex[:8]}",
             "name": sim_type,
-            "hypothesis_id": hypothesis_id,
             "sim_type": sim_type,
             "parameters": "{}",
         }
@@ -788,10 +667,6 @@ class SimulationWorker(BaseWorker):
         for p in ev.get("testable_predictions", [])[:4]:
             print(f"    • {p['prediction']}")
             print(f"      Falsification: {p['falsification']}")
-        if ev.get("council_revisions_addressed"):
-            print("\n  Council Revisions Addressed:")
-            for r in ev["council_revisions_addressed"]:
-                print(f"    ✓ {r}")
         print("\n" + "=" * 72 + "\n")
 
 
@@ -804,9 +679,7 @@ if __name__ == "__main__":
     parser.add_argument("--once", action="store_true",
                         help="Run one pass then exit")
     parser.add_argument("--run", metavar="SIM_TYPE",
-                        help="Run a named engine immediately (orbital_confinement, accretion_physics, pulsar_glitch_stress, bayesian_update)")
-    parser.add_argument("--hypothesis", metavar="HYP_ID", default=None,
-                        help="Hypothesis ID to link the simulation to (e.g. H3)")
+                        help="Run a named engine immediately (orbital_confinement, accretion_physics, pulsar_glitch_stress)")
     parser.add_argument("--interval", type=int, default=60,
                         help="Polling interval in seconds (default: 60)")
     parser.add_argument("--db", default=str(_DB_PATH), help="Path to manatuabon.db")
@@ -816,7 +689,7 @@ if __name__ == "__main__":
     worker = SimulationWorker(db_path=args.db, inbox_path=args.inbox)
 
     if args.run:
-        worker.run_named(args.run, args.hypothesis)
+        worker.run_named(args.run)
     elif args.once:
         worker.run_once()
     else:

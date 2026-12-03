@@ -1,5 +1,5 @@
 """
-Tests for confidence_decay.py, galactic_center_monitor.py, vela_glitch_watch.py
+Tests for galactic_center_monitor.py and vela_glitch_watch.py
 All offline — no network calls.
 """
 
@@ -10,17 +10,12 @@ from pathlib import Path
 
 import pytest
 
-from confidence_decay import (
-    open_db, ensure_decay_table, compute_decay, days_since_evidence,
-    get_decay_candidates, apply_decay_to_hypothesis, ConfidenceDecayWorker,
-    DECAY_FLOOR, GRACE_DAYS,
-)
-from galactic_center_monitor import (
+from manatuabon.monitors.galactic_center_monitor import (
     make_bundle, make_id, is_recent, process_arxiv_entry, process_zenodo_entry,
     process_atel_entry, seed_eht_bundles, EHT_REFERENCE_BUNDLES,
     GalacticCenterMonitor,
 )
-from vela_glitch_watch import (
+from manatuabon.monitors.vela_glitch_watch import (
     extract_epoch, extract_delta_nu_nu, epoch_in_window, window_elapsed,
     is_vela_related, mjd_to_decimal_year, decimal_year_now, make_bundle as vela_bundle,
     VelaGlitchWatch,
@@ -33,155 +28,6 @@ from vela_glitch_watch import (
 
 def _past(days: int) -> str:
     return (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
-
-
-def _make_decay_db(tmp_path: Path):
-    db_path = tmp_path / "decay_test.db"
-    conn = sqlite3.connect(str(db_path), timeout=10)
-    conn.row_factory = sqlite3.Row
-    conn.executescript("""
-        CREATE TABLE IF NOT EXISTS hypotheses (
-            id TEXT PRIMARY KEY, title TEXT, description TEXT,
-            evidence TEXT, status TEXT, confidence REAL,
-            created_at TEXT, updated_at TEXT
-        );
-        CREATE TABLE IF NOT EXISTS memories (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            timestamp TEXT, content TEXT, significance INTEGER DEFAULT 1,
-            supports_hypothesis TEXT
-        );
-    """)
-    conn.commit()
-    ensure_decay_table(conn)
-    return db_path, conn
-
-
-# ==============================================================================
-# CONFIDENCE DECAY TESTS
-# ==============================================================================
-
-
-class TestComputeDecay:
-    def test_90_days_yields_3_periods(self):
-        new_conf, periods = compute_decay(0.80, days_since_evidence=90)
-        assert abs(periods - 3.0) < 0.01
-
-    def test_formula_correct(self):
-        new_conf, periods = compute_decay(0.80, days_since_evidence=90)
-        expected = round(0.80 * (1 - 0.03) ** 3, 4)
-        assert abs(new_conf - expected) < 0.001
-
-    def test_clamped_to_floor(self):
-        new_conf, _ = compute_decay(0.12, days_since_evidence=3650)
-        assert new_conf >= DECAY_FLOOR
-
-    def test_zero_days_no_decay(self):
-        new_conf, _ = compute_decay(0.80, days_since_evidence=0)
-        assert abs(new_conf - 0.80) < 0.001
-
-
-class TestDaysSinceEvidence:
-    def test_none_returns_large_number(self):
-        assert days_since_evidence(None) == 9999
-
-    def test_recent_returns_zero(self):
-        assert days_since_evidence(datetime.now(timezone.utc).isoformat()) == 0
-
-    def test_90_days_ago(self):
-        old = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
-        assert abs(days_since_evidence(old) - 90) <= 1
-
-    def test_z_suffix_handled(self):
-        assert days_since_evidence("2020-01-01T00:00:00Z") > 1000
-
-
-class TestEnsureDecayTable:
-    def test_idempotent(self, tmp_path):
-        db_path, conn = _make_decay_db(tmp_path)
-        ensure_decay_table(conn)
-        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
-        assert "confidence_decay_log" in tables
-        conn.close()
-
-    def test_required_columns(self, tmp_path):
-        db_path, conn = _make_decay_db(tmp_path)
-        cols = {r[1] for r in conn.execute("PRAGMA table_info(confidence_decay_log)").fetchall()}
-        for col in ("hypothesis_id", "old_confidence", "new_confidence", "days_since_evidence"):
-            assert col in cols
-        conn.close()
-
-
-class TestGetDecayCandidates:
-    def test_stale_active_hypothesis_is_candidate(self, tmp_path):
-        db_path, conn = _make_decay_db(tmp_path)
-        conn.execute("INSERT INTO hypotheses VALUES ('H1','Test','d','e','proposed',0.70,'','')")
-        conn.commit()
-        ids = {c["id"] for c in get_decay_candidates(conn)}
-        assert "H1" in ids
-        conn.close()
-
-    def test_accepted_not_candidate(self, tmp_path):
-        db_path, conn = _make_decay_db(tmp_path)
-        conn.execute("INSERT INTO hypotheses VALUES ('H2','Accept','d','e','accepted',0.70,'','')")
-        conn.commit()
-        ids = {c["id"] for c in get_decay_candidates(conn)}
-        assert "H2" not in ids
-        conn.close()
-
-    def test_recent_evidence_not_candidate(self, tmp_path):
-        db_path, conn = _make_decay_db(tmp_path)
-        conn.execute("INSERT INTO hypotheses VALUES ('H3','Recent','d','e','proposed',0.70,'','')")
-        conn.execute(
-            "INSERT INTO memories (timestamp, content, significance, supports_hypothesis) VALUES (?,?,?,?)",
-            (datetime.now(timezone.utc).isoformat(), "new data", 5, "H3"),
-        )
-        conn.commit()
-        ids = {c["id"] for c in get_decay_candidates(conn)}
-        assert "H3" not in ids
-        conn.close()
-
-    def test_at_floor_not_candidate(self, tmp_path):
-        db_path, conn = _make_decay_db(tmp_path)
-        conn.execute("INSERT INTO hypotheses VALUES ('H4','Floor','d','e','proposed',0.10,'','')")
-        conn.commit()
-        ids = {c["id"] for c in get_decay_candidates(conn)}
-        assert "H4" not in ids
-        conn.close()
-
-
-class TestApplyDecayToHypothesis:
-    def test_confidence_written(self, tmp_path):
-        db_path, conn = _make_decay_db(tmp_path)
-        conn.execute("INSERT INTO hypotheses VALUES ('H1','T','d','e','proposed',0.80,'','')")
-        conn.commit()
-        apply_decay_to_hypothesis(conn, "H1", 0.80, 0.72, 3.0, 90)
-        row = conn.execute("SELECT confidence, updated_at FROM hypotheses WHERE id='H1'").fetchone()
-        assert abs(row["confidence"] - 0.72) < 0.001
-        assert row["updated_at"] is not None
-        conn.close()
-
-    def test_log_entry_created(self, tmp_path):
-        db_path, conn = _make_decay_db(tmp_path)
-        conn.execute("INSERT INTO hypotheses VALUES ('H1','T','d','e','proposed',0.80,'','')")
-        conn.commit()
-        apply_decay_to_hypothesis(conn, "H1", 0.80, 0.72, 3.0, 90)
-        log_row = conn.execute("SELECT * FROM confidence_decay_log WHERE hypothesis_id='H1'").fetchone()
-        assert log_row is not None
-        assert abs(log_row["old_confidence"] - 0.80) < 0.001
-        conn.close()
-
-
-class TestConfidenceDecayWorkerRunOnce:
-    def test_dry_run_computes_decay(self, tmp_path):
-        db_path, conn = _make_decay_db(tmp_path)
-        conn.execute("INSERT INTO hypotheses VALUES ('H1','Stale','d','e','proposed',0.80,'','')")
-        conn.commit()
-        conn.close()
-        worker = ConfidenceDecayWorker(db_path=db_path, dry_run=True)
-        results = worker.run_once()
-        assert len(results) >= 0
-        if results:
-            assert "old_confidence" in results[0]
 
 
 # ==============================================================================
@@ -198,7 +44,6 @@ class TestMakeBundle:
             domain_tags=["galactic_center", "eht"],
             significance=0.95,
             entities=["Sgr A*"],
-            supports_hypothesis=None,
             structured_evidence={"tier": "A"},
         )
         assert b["manatuabon_schema"] == "structured_ingest_v1"
@@ -448,7 +293,7 @@ class TestVelaDeduplication:
 
 class TestVelaCheckMissed:
     def test_missed_verdict_when_window_elapsed(self, tmp_path):
-        import vela_glitch_watch as vgw
+        import manatuabon.monitors.vela_glitch_watch as vgw
 
         inbox = tmp_path / "inbox"
         inbox.mkdir()

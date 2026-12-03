@@ -18,37 +18,11 @@ from pathlib import Path
 
 from manatuabon import PROJECT_ROOT
 
-from db_init import ensure_runtime_db
 
 
 BASE_DIR = PROJECT_ROOT
 DEFAULT_INBOX_DIR = BASE_DIR / "inbox"
 DEFAULT_DB_PATH = BASE_DIR / "manatuabon.db"
-
-
-CANONICAL_HYPOTHESIS_RULES = [
-    {
-        "target_aliases": {"b083345", "j08354510", "vela", "velapulsar"},
-        "focus_tokens": {"crustal", "memory"},
-        "hypothesis_id": "H19",
-        "title": "Crustal Memory in Vela Pulsar",
-        "description": (
-            "The Vela pulsar glitch sequence may preserve a persistent post-glitch component that records irreversible "
-            "crust-superfluid restructuring rather than purely elastic recovery. For well-sampled Vela glitches, "
-            "post-glitch timing fits should retain a non-zero asymptotic spin-frequency offset measured in microhertz, "
-            "with a recurrent fractional permanent component Delta nu_p / Delta nu >= 0.01 across a subset of events. "
-            "Recovery timescales measured in days should not remove that offset under standard two-component fits; if "
-            "vortex-creep models eliminate the residual without a persistent term, the hypothesis fails. The thread is "
-            "evaluated against ATNF timing parameters, glitch-catalog cadence, and future high-cadence Vela timing updates."
-        ),
-        "status": "needs_revision",
-        "confidence": 0.64,
-        "context_hypotheses": [
-            {"id": "H14", "title": "The Pulsar Timing Web", "domain": "pulsars"}
-        ],
-        "context_domains": ["pulsars"],
-    }
-]
 
 
 def iso_timestamp() -> str:
@@ -78,212 +52,6 @@ def build_target_aliases(target: str) -> set[str]:
     if "b083345" in normalized or "vela" in normalized:
         aliases.update({"b083345", "j083520451035", "velapulsar", "psrb083345", "psrj083520451035"})
     return aliases
-
-
-def focus_tokens(text: str) -> set[str]:
-    return {normalize_key(part) for part in str(text or "").split() if normalize_key(part)}
-
-
-def resolve_canonical_rule(target: str, hypothesis_focus: str) -> dict | None:
-    aliases = build_target_aliases(target)
-    focus = focus_tokens(hypothesis_focus)
-    for rule in CANONICAL_HYPOTHESIS_RULES:
-        if not (aliases & set(rule["target_aliases"])):
-            continue
-        if not set(rule["focus_tokens"]).issubset(focus):
-            continue
-        return rule
-    return None
-
-
-def ensure_canonical_hypothesis(db_path: Path, rule: dict) -> str:
-    conn = ensure_runtime_db(db_path, migrate=False)
-    try:
-        conn.row_factory = sqlite3.Row
-        now = datetime.now().isoformat()
-        existing = conn.execute("SELECT id FROM hypotheses WHERE id=?", (rule["hypothesis_id"],)).fetchone()
-        if existing:
-            conn.execute(
-                """
-                UPDATE hypotheses
-                SET title=?, description=?, status=?, updated_at=?, origin=COALESCE(origin, 'manual'), confidence=COALESCE(confidence, ?),
-                    context_hypotheses=CASE
-                        WHEN context_hypotheses IS NULL OR context_hypotheses='' OR context_hypotheses='[]' THEN ?
-                        ELSE context_hypotheses
-                    END,
-                    context_domains=CASE
-                        WHEN context_domains IS NULL OR context_domains='' OR context_domains='[]' THEN ?
-                        ELSE context_domains
-                    END
-                WHERE id=?
-                """,
-                (
-                    rule["title"],
-                    rule["description"],
-                    rule["status"],
-                    now,
-                    rule["confidence"],
-                    json.dumps(rule.get("context_hypotheses", []), ensure_ascii=False),
-                    json.dumps(rule.get("context_domains", []), ensure_ascii=False),
-                    rule["hypothesis_id"],
-                ),
-            )
-            conn.commit()
-            return rule["hypothesis_id"]
-
-        conn.execute(
-            """
-            INSERT INTO hypotheses (
-                id, title, description, evidence, status, source, date, origin, parent_id, root_id,
-                merged_into, created_at, updated_at, confidence, confidence_components, confidence_source,
-                context_hypotheses, context_domains
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                rule["hypothesis_id"],
-                rule["title"],
-                rule["description"],
-                json.dumps([], ensure_ascii=False),
-                rule["status"],
-                "Manual Canonical Seed",
-                now,
-                "manual",
-                None,
-                rule["hypothesis_id"],
-                None,
-                now,
-                now,
-                rule["confidence"],
-                json.dumps({}, ensure_ascii=False),
-                "manual_seed",
-                json.dumps(rule.get("context_hypotheses", []), ensure_ascii=False),
-                json.dumps(rule.get("context_domains", []), ensure_ascii=False),
-            ),
-        )
-        conn.execute(
-            "INSERT INTO confidence_history (hypothesis_id, confidence, source, reason, timestamp) VALUES (?, ?, ?, ?, ?)",
-            (
-                rule["hypothesis_id"],
-                rule["confidence"],
-                "manual_seed",
-                "Canonical Vela crustal-memory thread initialized for direct evidence linking.",
-                now,
-            ),
-        )
-        conn.commit()
-        return rule["hypothesis_id"]
-    finally:
-        conn.close()
-
-
-def canonicalize_existing_duplicates(db_path: Path, rule: dict) -> dict:
-    conn = ensure_runtime_db(db_path, migrate=False)
-    try:
-        conn.row_factory = sqlite3.Row
-        now = datetime.now().isoformat()
-        duplicate_rows = conn.execute(
-            """
-            SELECT id, title, status
-            FROM hypotheses
-            WHERE id != ?
-              AND title IN ('Crustal Memory in J0835-4510', 'Crustal Memory in Vela Pulsar')
-            ORDER BY id
-            """,
-            (rule["hypothesis_id"],),
-        ).fetchall()
-        duplicate_ids = [row["id"] for row in duplicate_rows]
-        for duplicate_id in duplicate_ids:
-            conn.execute(
-                "UPDATE hypotheses SET status='merged', merged_into=?, updated_at=? WHERE id=?",
-                (rule["hypothesis_id"], now, duplicate_id),
-            )
-
-        memory_updates = conn.execute(
-            """
-            UPDATE memories
-            SET supports_hypothesis=?, challenges_hypothesis=NULL
-            WHERE content LIKE '%Structured evidence bundle for%J0835-4510%'
-            """,
-            (rule["hypothesis_id"],),
-        ).rowcount or 0
-
-        conn.execute(
-            "UPDATE hypotheses SET updated_at=? WHERE id=?",
-            (now, rule["hypothesis_id"]),
-        )
-        conn.commit()
-        return {"duplicates_merged": duplicate_ids, "memory_updates": memory_updates}
-    finally:
-        conn.close()
-
-
-def sync_canonical_hypothesis_support(db_path: Path, hypothesis_id: str, fallback_domains: list[str] | None = None) -> dict:
-    conn = ensure_runtime_db(db_path, migrate=False)
-    try:
-        conn.row_factory = sqlite3.Row
-        hypothesis_row = conn.execute(
-            "SELECT evidence, context_domains FROM hypotheses WHERE id=?",
-            (hypothesis_id,),
-        ).fetchone()
-        if not hypothesis_row:
-            return {"evidence_count": 0, "support_memory_count": 0}
-
-        existing_evidence = []
-        try:
-            parsed = json.loads(hypothesis_row["evidence"] or "[]")
-            if isinstance(parsed, list):
-                existing_evidence = [str(item).strip() for item in parsed if str(item).strip()]
-        except json.JSONDecodeError:
-            existing_evidence = []
-
-        domain_set = set(fallback_domains or [])
-        try:
-            parsed_domains = json.loads(hypothesis_row["context_domains"] or "[]")
-            if isinstance(parsed_domains, list):
-                domain_set.update(str(item).strip() for item in parsed_domains if str(item).strip())
-        except json.JSONDecodeError:
-            pass
-
-        support_rows = conn.execute(
-            "SELECT content, domain_tags FROM memories WHERE supports_hypothesis=? ORDER BY id",
-            (hypothesis_id,),
-        ).fetchall()
-
-        combined_evidence = []
-        seen = set()
-        for item in existing_evidence:
-            if item not in seen:
-                combined_evidence.append(item)
-                seen.add(item)
-
-        for row in support_rows:
-            content = str(row["content"] or "").strip()
-            if content and content not in seen:
-                combined_evidence.append(content)
-                seen.add(content)
-            try:
-                parsed_domains = json.loads(row["domain_tags"] or "[]")
-                if isinstance(parsed_domains, list):
-                    domain_set.update(str(item).strip() for item in parsed_domains if str(item).strip())
-            except json.JSONDecodeError:
-                continue
-
-        conn.execute(
-            "UPDATE hypotheses SET evidence=?, context_domains=?, updated_at=? WHERE id=?",
-            (
-                json.dumps(combined_evidence, ensure_ascii=False),
-                json.dumps(sorted(domain_set), ensure_ascii=False),
-                datetime.now().isoformat(),
-                hypothesis_id,
-            ),
-        )
-        conn.commit()
-        return {
-            "evidence_count": len(combined_evidence),
-            "support_memory_count": len(support_rows),
-        }
-    finally:
-        conn.close()
 
 
 def read_table_rows(path: Path) -> list[dict]:
@@ -487,38 +255,11 @@ def compute_glitch_summary(events: list[dict]) -> dict:
     }
 
 
-def build_crustal_memory_hypothesis(target_metadata: dict, glitch_summary: dict) -> dict:
-    display_name = target_metadata.get("display_name") or "target pulsar"
-    glitch_count = glitch_summary.get("glitch_count", 0)
-    interval_years = glitch_summary.get("mean_interval_years")
-    permanent_fraction = glitch_summary.get("mean_permanent_fraction")
-    body_parts = [
-        f"Local pulsar catalog ingestion for {display_name} captured {glitch_count} glitch events",
-        "suitable for testing whether a persistent post-glitch component indicates crustal memory rather than fully elastic recovery.",
-    ]
-    if interval_years is not None:
-        body_parts.append(f"The mean inter-glitch spacing in the imported table is {interval_years:.2f} years.")
-    if permanent_fraction is not None:
-        body_parts.append(f"Imported events with permanent-fraction estimates average {permanent_fraction:.2f}.")
-    body_parts.append("The hypothesis remains falsifiable by future glitch timing and by evidence that the permanent component is absent or inconsistent across events.")
-    return {
-        "title": f"Crustal Memory in {display_name}",
-        "body": " ".join(body_parts),
-        "confidence": 0.67,
-        "predictions": [
-            "Future Vela glitches should preserve a measurable permanent component rather than fully relaxing to the pre-glitch baseline.",
-            "A table-level reanalysis should recover a stable inter-glitch cadence within the historical range if crustal memory persists.",
-        ],
-    }
-
-
 def build_evidence_bundle(
     atnf_rows: list[dict],
     glitch_rows: list[dict],
     *,
     target: str = "PSR B0833-45",
-    hypothesis_focus: str = "Crustal Memory",
-    supports_hypothesis: str | None = None,
     source_catalogs: list[str] | None = None,
 ) -> dict:
     aliases = build_target_aliases(target)
@@ -559,8 +300,6 @@ def build_evidence_bundle(
         "topics": ["pulsar glitches", "crustal memory", "timing analysis", "superfluid coupling"],
         "anomalies": anomalies,
         "significance": significance,
-        "supports_hypothesis": supports_hypothesis,
-        "challenges_hypothesis": None,
         "domain_tags": ["pulsars"],
         "source_catalogs": source_catalogs,
         "target": {
@@ -570,13 +309,11 @@ def build_evidence_bundle(
             "psrb": target_metadata.get("psrb"),
         },
         "structured_evidence": {
-            "hypothesis_focus": hypothesis_focus,
             "target_metadata": target_metadata,
             "glitch_summary": glitch_summary,
             "catalog_match_count": len(target_matches),
             "glitch_match_count": len(glitch_matches),
         },
-        "new_hypothesis": None if supports_hypothesis else build_crustal_memory_hypothesis(target_metadata, glitch_summary),
     }
     return bundle
 
@@ -625,10 +362,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--atnf", required=True, help="Path to ATNF-style CSV/JSON table, ATNF .db file, or psrcat_pkg.tar.gz package")
     parser.add_argument("--glitches", required=False, help="Path to glitch catalog CSV/JSON/.db table. Optional when --atnf points to psrcat_pkg.tar.gz")
     parser.add_argument("--target", default="PSR B0833-45", help="Target pulsar to filter for")
-    parser.add_argument("--hypothesis-focus", default="Crustal Memory", help="Hypothesis focus label to store in the bundle")
-    parser.add_argument("--supports-hypothesis", default=None, help="Existing hypothesis ID to link as direct support")
     parser.add_argument("--inbox", default=str(DEFAULT_INBOX_DIR), help="Inbox directory for watcher-ready output")
-    parser.add_argument("--db", default=str(DEFAULT_DB_PATH), help="SQLite database used to resolve or seed canonical hypothesis threads")
     return parser.parse_args()
 
 
@@ -636,7 +370,6 @@ def main() -> int:
     args = parse_args()
     atnf_path = Path(args.atnf)
     glitch_path = Path(args.glitches) if args.glitches else None
-    db_path = Path(args.db)
 
     if is_psrcat_package(atnf_path):
         atnf_rows, glitch_rows = extract_psrcat_package(atnf_path)
@@ -648,23 +381,10 @@ def main() -> int:
         glitch_rows = read_table_rows(glitch_path)
         source_catalogs = [f"ATNF:{atnf_path.name}", f"GlitchCatalog:{glitch_path.name}"]
 
-    supports_hypothesis = args.supports_hypothesis
-    canonical_rule = resolve_canonical_rule(args.target, args.hypothesis_focus)
-    if not supports_hypothesis and canonical_rule:
-        supports_hypothesis = ensure_canonical_hypothesis(db_path, canonical_rule)
-        canonicalize_existing_duplicates(db_path, canonical_rule)
-        sync_canonical_hypothesis_support(
-            db_path,
-            supports_hypothesis,
-            fallback_domains=canonical_rule.get("context_domains", []),
-        )
-
     bundle = build_evidence_bundle(
         atnf_rows,
         glitch_rows,
         target=args.target,
-        hypothesis_focus=args.hypothesis_focus,
-        supports_hypothesis=supports_hypothesis,
         source_catalogs=source_catalogs,
     )
     json_path, txt_path = write_bundle(bundle, Path(args.inbox), args.target)

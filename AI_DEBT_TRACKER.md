@@ -1,7 +1,7 @@
 # Manatuabon — AI Debt Tracker (Live)
 
 **Status:** Active  
-**Updated:** July 1, 2026 (Phase 2C-4)  
+**Updated:** December 3, 2026 (hypothesis engine removed)  
 **Purpose:** Continuous tracking of emerging AI debt during development
 
 ---
@@ -10,7 +10,6 @@
 
 | ID | Area | Description | Severity | Detected In | Action | Status |
 |----|------|------------|----------|-------------|--------|--------|
-| D13 | Tests | 3 `test_evidence_hunter.py` tests (`test_skips_tier_c_memory`, `test_does_not_relink_already_linked_memory`, `test_auto_rejects_stale_hypothesis`) make real network calls to arXiv. They pass/fail based on what the live arXiv search returns for the test's query text. Flaky in CI and pre-commit. | Medium | Phase 2E pre-commit run (April 17, 2026) | Mock `EvidenceHunter._query_arxiv` (pattern already used by `TestExternalAPISearch` in the same file). | Open |
 | D14 | Importers | `tests/test_mesa_snapshot_importer.py::test_collect_mesa_snapshot_parses_real_fixture_with_mesa_reader` requires `mesa-reader` package. Works in `.venv` (if installed) but pre-commit's isolated hook env has no access to it, so the hook fails even though the test passes in the project venv. | Low | Phase 2E pre-commit run (April 17, 2026) | Either (a) add `mesa-reader` to pre-commit hook `additional_dependencies`, or (b) mark the test with `pytest.importorskip("mesa_reader")` so it skips cleanly when the module is absent. | Open |
 
 ---
@@ -27,7 +26,8 @@
 | D6 | Prompts | Copilot instructions stale, no skills | Phase 22 | 5 skills + updated instructions |
 | D7 | Bridge | Mixed error response shapes | Phase 21 | ADR-006 + `error_response()` envelope |
 | D8 | Importers | 15+ importers duplicating parse/bundle/ingest | Phase 25 | `base_snapshot_importer.py` + `base_anomaly_detector.py` |
-| D1.3 | Tests | No integration test: ingest → council → decision | Phase 32 | `test_integration_ingest_council.py` — 11 tests covering full flow |
+| D1.3 | Tests | No integration test: ingest → council → decision | Phase 32 | `test_integration_ingest_council.py` — 11 tests covering full flow (removed with the hypothesis engine) |
+| D13 | Tests | `test_evidence_hunter.py` made live arXiv calls | Hypothesis engine removal | Evidence hunter and its tests deleted |
 | D9 | MCP | MCP server is read-only — no write tools | Phase 32 | 4 write tools: review_link_proposal, review_evidence_request, override_hypothesis_decision, submit_evidence |
 | D1.2 | Tests | No shared test fixtures (`conftest.py` is path-setup only) | Phase 33 | Expanded `conftest.py` with 8 fixtures/classes; refactored 8 test files to use shared doubles |
 | D1.4 | Tests | `open()` calls without `encoding="utf-8"` on Windows | Phase 33 | AST audit of all `.py` files; fixed `agent_worker.py` and `mission_worker.py` |

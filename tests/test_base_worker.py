@@ -17,7 +17,7 @@ import pytest
 from pathlib import Path
 from unittest.mock import patch
 
-from base_worker import BaseWorker
+from manatuabon.workers.base_worker import BaseWorker
 
 
 # ── Concrete subclass for testing ────────────────────────────────────────────

@@ -2,16 +2,14 @@
 MANATUABON BRIDGE — HTTP API for the Agent
 =============================================
 Exposes the agent's brain to the HTML frontend.
-Runs on port 7777 (default), started by manatuabon_agent.py.
+Runs on port 7777 (default), started by ``python -m manatuabon``.
 
 Endpoints:
   GET  /status       → agent health + memory count
   GET  /memories     → all agent memories
   GET  /query?q=...  → Nemotron query with memory context
   POST /ingest       → manual text ingest { text, source }
-  GET  /hypotheses   → auto-generated hypotheses
   GET  /agent_log    → last 50 activities
-  POST /consolidate  → trigger immediate consolidation (Phase 8C)
 """
 
 import json, logging
@@ -21,13 +19,12 @@ import aiohttp as aiohttp_client
 
 log = logging.getLogger("manatuabon.bridge")
 
-# These are injected by manatuabon_agent.py at startup
+# These are injected by run_bridge() at startup
 _ingest_agent = None
 _memory = None
 _agent_log = None
 _nemotron = None
 _start_time = None
-_consolidate_agent = None
 
 from manatuabon import PROJECT_ROOT
 from manatuabon.schema_constants import (
@@ -145,7 +142,7 @@ def build_dialogue_query(prompt: str, messages: list | None = None, summaries: l
 
     sections = [
         "Context policy: old chat is continuity only; not evidence. "
-        "Ground every factual claim in Layer 4 memory/hypothesis records, not in archived chat summaries. "
+        "Ground every factual claim in Layer 4 memory records, not in archived chat summaries. "
         "Layer 5 raw archive retrieval is disabled unless explicitly requested."
     ]
 
@@ -161,35 +158,26 @@ def build_dialogue_query(prompt: str, messages: list | None = None, summaries: l
             + "\n".join(summary_lines)
         )
 
-    sections.append("Layer 4 - Hypothesis records / evidence memory: supplied separately in the system prompt.")
+    sections.append("Layer 4 - Memory records: supplied separately in the system prompt.")
     sections.append("Layer 5 - Optional raw archive retrieval: unavailable unless the user explicitly asks for archived raw chat.")
     return "\n\n".join(sections)
 
 
 def build_agent_context():
     memories = _memory.get_memories()
-    hypotheses = _memory.get_founding_hypotheses()
-    auto_hyps = _memory.get_auto_hypotheses()
 
     mem_context = "\n".join(
         f"Memory #{m['id']} ({m['timestamp'][:10]}): {m['summary']}"
         for m in memories[-20:]
     ) if memories else "No agent memories yet."
 
-    hyp_context = "\n".join(
-        f"- {h.get('id', '?')}: {h['title']} — {h.get('desc', h.get('body', ''))[:100]}"
-        for h in hypotheses + auto_hyps
-    ) if (hypotheses or auto_hyps) else "No hypotheses."
 
     system_prompt = f"""You are MANATUABON, an astrophysics intelligence built by Danny from Bayamón, Puerto Rico.
-You have access to a memory bank of observations, analyses, and hypotheses.
+You have access to a memory bank of archive observations and analyses.
 Answer Danny's question using your memory context. Cite every factual claim you rely on with exact memory references in the form [Memory #ID]. If the memory bank is insufficient, say that explicitly instead of guessing.
 
 MEMORY BANK (recent):
-{mem_context}
-
-HYPOTHESES:
-{hyp_context}"""
+{mem_context}"""
 
     return system_prompt
 
@@ -259,38 +247,6 @@ def error_response(code: str, detail: str, status: int = 500):
     return json_response({"error": code, "detail": detail}, status=status)
 
 
-def get_council():
-    council = getattr(_consolidate_agent, "council", None)
-    if council:
-        return council
-    return getattr(_ingest_agent, "council", None)
-
-
-def build_governance_diagnostics():
-    council = get_council()
-    override_summary = _memory.get_override_summary() if _memory else {"total": 0, "latest": None}
-    evidence_summary = _memory.get_evidence_request_summary() if _memory else {"pending": 0, "total": 0}
-    return {
-        "charter_present": (_BASE_DIR / "GOVERNANCE.md").exists(),
-        "decision_policy_present": (_BASE_DIR / "DECISION_POLICY.md").exists(),
-        "change_policy_present": (_BASE_DIR / "CHANGE_POLICY.md").exists(),
-        "risk_review_present": (_BASE_DIR / "GOVERNANCE_RISK_REVIEW.md").exists(),
-        "council_active": bool(council),
-        "council_graph_mode": getattr(council, "council_graph_mode", "off") if council else "off",
-        "evidence_review_active": bool(council and getattr(council, "evidence_reviewer", None)),
-        "held_rereview_gate_active": bool(council and hasattr(council, "_material_evidence_for_rereview")),
-        "held_rereview_graph_active": bool(council and hasattr(council, "_get_held_rereview_graph_runner")),
-        "quant_review_active": bool(council and getattr(council, "quant_reviewer", None)),
-        "reflection_advisory_active": bool(council and getattr(council, "reflection", None)),
-        "evidence_request_graph_active": bool(council and hasattr(council, "evaluate_evidence_request_closure")),
-        "manual_link_review_active": True,
-        "pending_evidence_requests": evidence_summary.get("pending", 0),
-        "override_rationale_required": True,
-        "override_audit_entries": override_summary.get("total", 0),
-        "last_override": override_summary.get("latest"),
-    }
-
-
 # ─── HANDLERS ────────────────────────────────────────────────────────
 
 async def handle_options(request):
@@ -313,11 +269,9 @@ async def handle_status(request):
         return json_response({
             "running": True,
             "memories": stats["total_memories"],
-            "auto_hypotheses": stats["total_auto_hypotheses"],
-            "founding_hypotheses": stats["founding_hypotheses"],
+            "pending_simulations": stats["pending_simulations"],
             "last_ingest": last_ingest,
             "uptime_since": _start_time,
-            "governance": build_governance_diagnostics(),
         })
     except Exception as e:
         log.error("status error: %s", e)
@@ -331,101 +285,6 @@ async def handle_memories(request):
         return json_response(memories)
     except Exception as e:
         log.error("memories error: %s", e)
-        return error_response("internal_error", "Internal server error", 500)
-
-
-async def handle_get_memory_link_proposals(request):
-    """GET /api/memory-link-proposals → proposal queue for manual review."""
-    try:
-        proposals = _memory.get_memory_link_proposals(
-            status=request.query.get("status", "pending"),
-            domain=request.query.get("domain") or None,
-            relation=request.query.get("relation") or None,
-            limit=safe_limit(request.query.get("limit", "50")),
-        )
-        return json_response(proposals)
-    except Exception as e:
-        log.error("memory-link-proposals error: %s", e)
-        return error_response("internal_error", "Internal server error", 500)
-
-async def handle_get_evidence_requests(request):
-    """GET /api/evidence-requests → structured follow-up tasks for held hypotheses."""
-    try:
-        council = get_council()
-        if council and hasattr(council, "evaluate_evidence_request_closure"):
-            closure_result = council.evaluate_evidence_request_closure(
-                hypothesis_id=request.query.get("hypothesis_id") or None,
-                limit=safe_limit(request.query.get("limit", "120"), default=120),
-            )
-            requests_payload = closure_result.get("evaluated", [])
-        else:
-            requests_payload = _memory.get_evidence_requests(
-                status=request.query.get("status", "pending"),
-                hypothesis_id=request.query.get("hypothesis_id") or None,
-                limit=safe_limit(request.query.get("limit", "120"), default=120),
-            )
-        return json_response(requests_payload)
-    except Exception as e:
-        log.error("evidence-requests error: %s", e)
-        return error_response("internal_error", "Internal server error", 500)
-
-
-async def handle_review_evidence_request(request):
-    """POST /api/evidence-requests/review → complete or dismiss an evidence task."""
-    try:
-        body = await request.json()
-        reviewed = _memory.review_evidence_request(
-            int(body.get("request_id", 0)),
-            body.get("decision", ""),
-            resolution_note=(body.get("resolution_note") or "").strip(),
-            satisfied_memory_ids=body.get("satisfied_memory_ids") or [],
-        )
-        if not reviewed:
-            return error_response("not_found", "Evidence request not found", 404)
-        return json_response(reviewed)
-    except ValueError as e:
-        return error_response("bad_request", "Invalid request parameters", 400)
-    except Exception as e:
-        log.error("review-evidence-request error: %s", e)
-        return error_response("internal_error", "Internal server error", 500)
-
-
-async def handle_generate_memory_link_proposals(request):
-    """POST /api/memory-link-proposals/generate → create bounded review proposals."""
-    try:
-        body = await request.json() if request.can_read_body else {}
-        result = _memory.generate_memory_link_proposals(
-            limit=safe_limit(body.get("limit", 20), default=20, max_limit=200),
-            min_score=float(body.get("min_score", 2.5)),
-            memory_domain=body.get("domain") or None,
-            relation=body.get("relation") or None,
-        )
-        return json_response(result)
-    except Exception as e:
-        log.error("generate-memory-link-proposals error: %s", e)
-        return error_response("internal_error", "Internal server error", 500)
-
-
-async def handle_review_memory_link_proposal(request):
-    """POST /api/memory-link-proposals/review → approve or reject a proposal."""
-    try:
-        body = await request.json()
-        proposal_id = int(body.get("proposal_id", 0))
-        decision = body.get("decision", "")
-        if not proposal_id or not decision:
-            return error_response("bad_request", "Missing proposal_id or decision", 400)
-        result = _memory.review_memory_link_proposal(
-            proposal_id=proposal_id,
-            decision=decision,
-            reviewer_note=body.get("reviewer_note", ""),
-        )
-        if not result:
-            return error_response("not_found", "Proposal not found", 404)
-        return json_response(result)
-    except ValueError as e:
-        return error_response("bad_request", "Invalid request parameters", 400)
-    except Exception as e:
-        log.error("review-memory-link-proposal error: %s", e)
         return error_response("internal_error", "Internal server error", 500)
 
 
@@ -517,46 +376,8 @@ async def handle_ingest(request):
             "confidence": memory_obj.get("confidence", memory_obj.get("importance", 0.5)),
             "confidence_label": confidence_label(memory_obj.get("confidence", memory_obj.get("importance", 0.5))),
             "confidence_reason": memory_obj.get("confidence_reason", "No confidence reason recorded."),
-            "hypothesis": memory_obj.get("hypothesis_generated"),
         })
     return error_response("internal_error", "Ingest failed", 500)
-
-
-async def handle_hypotheses(request):
-    """GET /hypotheses → auto-generated hypotheses."""
-    try:
-        hyps = _memory.get_auto_hypotheses()
-        return json_response(hyps)
-    except Exception as e:
-        log.error("hypotheses error: %s", e)
-        return error_response("internal_error", "Internal server error", 500)
-
-
-async def handle_all_hypotheses(request):
-    """GET /api/hypotheses/all → canonical hypothesis loader with optional filters."""
-    try:
-        status = request.query.get("status") or None
-        origin = request.query.get("origin") or None
-        root_id = request.query.get("root_id") or None
-        active_only = request.query.get("active_only", "false").lower() == "true"
-        missing_decision_only = request.query.get("missing_decision", "false").lower() == "true"
-        hypotheses = _memory.get_all_hypotheses(
-            normalized=True,
-            status=status,
-            origin=origin,
-            root_id=root_id,
-            active_only=active_only,
-        )
-        for hypothesis in hypotheses:
-            decision = _memory.get_decision_for_hypothesis(hypothesis["id"])
-            hypothesis["has_council_decision"] = bool(decision)
-            hypothesis["latest_decision"] = decision
-        if missing_decision_only:
-            hypotheses = [hypothesis for hypothesis in hypotheses if not hypothesis["has_council_decision"]]
-        return json_response(hypotheses)
-    except Exception as e:
-        log.error("all-hypotheses error: %s", e)
-        return error_response("internal_error", "Internal server error", 500)
 
 
 async def handle_agent_log(request):
@@ -568,59 +389,6 @@ async def handle_agent_log(request):
         log.error("agent-log error: %s", e)
         return error_response("internal_error", "Internal server error", 500)
 
-
-async def handle_consolidate(request):
-    """POST /consolidate → trigger immediate consolidation."""
-    try:
-        insight = _consolidate_agent.run()
-        if insight:
-            return json_response(insight)
-        return json_response({"status": "no_insight_generated"})
-    except Exception as e:
-        log.error("Manual consolidate error: %s", e)
-        return error_response("internal_error", "Internal server error", 500)
-
-async def handle_reject_hypothesis(request):
-    """POST /hypotheses/reject → mark an auto-generated hypothesis as rejected."""
-    try:
-        body = await request.json()
-        hyp_id = body.get("hyp_id")
-        if not hyp_id and body.get("index") is not None:
-            hyps = _memory.get_auto_hypotheses()
-            hyp_idx = body.get("index")
-            if 0 <= hyp_idx < len(hyps):
-                hyp_id = hyps[hyp_idx]["id"]
-        if not hyp_id:
-            return error_response("bad_request", "Missing hyp_id", 400)
-
-        updated = _memory.set_auto_hypothesis_status(hyp_id, "rejected_auto")
-        if not updated:
-            return error_response("not_found", "Hypothesis not found", 404)
-
-        _agent_log.add("hypothesis_rejected", f"Rejected: {updated['title']}")
-        return json_response({"status": "ok", "hypothesis": updated})
-    except Exception as e:
-        log.error("reject-hypothesis error: %s", e)
-        return error_response("internal_error", "Internal server error", 500)
-
-async def handle_update_hypothesis_status(request):
-    """POST /hypotheses/status → update an auto-generated hypothesis status by id."""
-    try:
-        body = await request.json()
-        hyp_id = (body.get("hyp_id") or "").strip()
-        new_status = (body.get("status") or "").strip()
-        if not hyp_id or not new_status:
-            return error_response("bad_request", "Missing hyp_id or status", 400)
-
-        updated = _memory.set_auto_hypothesis_status(hyp_id, new_status)
-        if not updated:
-            return error_response("not_found", "Hypothesis not found", 404)
-
-        _agent_log.add("hypothesis_status_updated", f"{updated['title']} → {new_status}")
-        return json_response({"status": "ok", "hypothesis": updated})
-    except Exception as e:
-        log.error("update-hypothesis-status error: %s", e)
-        return error_response("internal_error", "Internal server error", 500)
 
 async def handle_simulations(request):
     """GET /simulations → get all queued simulations."""
@@ -797,33 +565,6 @@ async def handle_post_chat(request):
         log.error("post-chat error: %s", e)
         return error_response("internal_error", "Internal server error", 500)
 
-# ─── HYPOTHESIS REVIEW COUNCIL HANDLERS (Phase 18) ─────────────────
-
-async def handle_council_decisions(request):
-    """GET /api/council/decisions → all decisions, optional ?status= filter."""
-    try:
-        status_filter = request.query.get("status", None)
-        decisions = _memory.get_all_decisions(status_filter=status_filter)
-        return json_response(decisions)
-    except Exception as e:
-        log.error("council-decisions error: %s", e)
-        return error_response("internal_error", "Internal server error", 500)
-
-async def handle_council_reviews(request):
-    """GET /api/council/reviews?hyp_id=... → full review trace for a hypothesis."""
-    try:
-        hyp_id = request.query.get("hyp_id", "").strip()
-        if not hyp_id:
-            return error_response("bad_request", "Missing ?hyp_id= parameter", 400)
-        reviews = _memory.get_reviews_for_hypothesis(hyp_id)
-        decision = _memory.get_decision_for_hypothesis(hyp_id)
-        evidence_requests = _memory.get_evidence_requests(status="all", hypothesis_id=hyp_id, limit=50)
-        hypothesis = next((hyp for hyp in _memory.get_all_hypotheses(normalized=True) if hyp["id"] == hyp_id), None)
-        return json_response({"reviews": reviews, "decision": decision, "hypothesis": hypothesis, "evidence_requests": evidence_requests})
-    except Exception as e:
-        log.error("council-reviews error: %s", e)
-        return error_response("internal_error", "Internal server error", 500)
-
 async def handle_viz_transients(request):
     """GET /api/viz/transients?target=...&limit=20 → High-energy monitor data."""
     try:
@@ -833,72 +574,6 @@ async def handle_viz_transients(request):
         return json_response(transients)
     except Exception as e:
         log.error("viz/transients error: %s", e)
-        return error_response("internal_error", "Internal server error", 500)
-
-async def handle_viz_missions(request):
-    """GET /api/viz/missions?name=...&limit=20 → Artemis II/Mission telemetry."""
-    try:
-        name = request.query.get("name")
-        limit = safe_limit(request.query.get("limit", "20"), default=20, max_limit=500)
-        missions = _memory.get_missions(mission_name=name, limit=limit)
-        return json_response(missions)
-    except Exception as e:
-        log.error("viz/missions error: %s", e)
-        return error_response("internal_error", "Internal server error", 500)
-
-async def handle_council_override(request):
-    """POST /api/council/override → Danny manually overrides a decision."""
-    try:
-        body = await request.json()
-        hyp_id = body.get("hyp_id", "").strip()
-        new_status = body.get("new_status", "").strip()
-        rationale = (body.get("rationale") or body.get("reason") or "").strip()
-        actor = (body.get("actor") or "human_override").strip() or "human_override"
-        if not hyp_id or not new_status:
-            return error_response("bad_request", "Missing hyp_id or new_status", 400)
-        if len(rationale) < 12:
-            return error_response("bad_request", "Manual override rationale must be at least 12 characters", 400)
-        updated = _memory.update_hypothesis_status(hyp_id, new_status, rationale=rationale, actor=actor)
-        if not updated:
-            return error_response("not_found", "Hypothesis not found", 404)
-        _agent_log.add("council_override", f"Manual override: {updated['title']} → {new_status}", {
-            "hypothesis_id": hyp_id,
-            "previous_status": updated.get("previous_status"),
-            "new_status": new_status,
-            "actor": actor,
-            "rationale": rationale,
-        })
-        return json_response({"status": "ok", "hypothesis": updated})
-    except Exception as e:
-        log.error("council-override error: %s", e)
-        return error_response("internal_error", "Internal server error", 500)
-
-
-async def handle_council_reprocess(request):
-    """POST /api/council/reprocess → backfill council audits for legacy hypotheses."""
-    try:
-        council = get_council()
-        if not council:
-            return error_response("service_unavailable", "Council is not active in this runtime", 503)
-
-        body = await request.json()
-        hyp_id = (body.get("hyp_id") or "").strip()
-        force = bool(body.get("force", False))
-
-        if hyp_id:
-            result = council.review_existing(hyp_id, force=force)
-            return json_response(result)
-
-        result = council.reprocess_legacy(
-            limit=safe_limit(body.get("limit", 5), default=5, max_limit=50),
-            active_only=bool(body.get("active_only", True)),
-            force=force,
-            origin=body.get("origin") or None,
-            status=body.get("status") or None,
-        )
-        return json_response(result)
-    except Exception as e:
-        log.error("council-reprocess error: %s", e)
         return error_response("internal_error", "Internal server error", 500)
 
 # ─── OBSERVATORY VIZ HANDLERS ─────────────────────────────────────────
@@ -937,77 +612,6 @@ async def handle_viz_skymap(request):
     return json_response(skymap_points)
 
 
-async def handle_viz_hypotheses(request):
-    """GET /api/viz/hypotheses → all hypotheses + confidence history + decision."""
-    try:
-        all_hyps = _memory.get_all_hypotheses(normalized=True)
-        for h in all_hyps:
-            h["type"] = h.get("origin", "founding")
-            h["confidence_history"] = _memory.get_confidence_history(h.get("id"))
-            decision = _memory.get_decision_for_hypothesis(h.get("id"))
-            if decision:
-                h["latest_decision"] = decision.get("decision")
-                h["final_score"] = decision.get("final_score")
-                breakdown = decision.get("score_breakdown") or {}
-                h["contamination_penalty"] = breakdown.get("contamination_penalty", 0)
-                h["contamination_flags"] = breakdown.get("contamination_flags", [])
-                h["evidence_trust_cap"] = breakdown.get("evidence_trust_cap")
-
-        return json_response(all_hyps)
-    except Exception as e:
-        log.error("viz/hypotheses error: %s", e)
-        return error_response("internal_error", "Internal server error", 500)
-
-
-async def handle_viz_network(request):
-    """GET /api/viz/network → memory-hypothesis connection graph."""
-    try:
-        memories = _memory.get_memories()
-        hypotheses = _memory.get_founding_hypotheses() + _memory.get_auto_hypotheses()
-        
-        nodes = []
-        edges = []
-        
-        # Memory nodes
-        for m in memories[-50:]:
-            nodes.append({
-                "id": f"mem_{m['id']}",
-                "label": m.get("summary", "")[:40],
-                "type": "memory",
-                "group": "memory",
-                "source_trust": m.get("source_trust"),
-            })
-        
-        # Hypothesis nodes
-        for h in hypotheses:
-            hid = h.get("id", "?")
-            nodes.append({
-                "id": f"hyp_{hid}",
-                "label": h.get("title", hid)[:40],
-                "type": "hypothesis",
-                "group": "hypothesis",
-                "status": h.get("status", "active"),
-            })
-        
-        # Edges: connect memories that reference hypotheses
-        for m in memories[-50:]:
-            summary = m.get("summary", "").lower()
-            for h in hypotheses:
-                hid = h.get("id", "")
-                title = h.get("title", "").lower()
-                if hid.lower() in summary or (title and title[:15] in summary):
-                    edges.append({
-                        "source": f"mem_{m['id']}",
-                        "target": f"hyp_{hid}",
-                        "relation": "references",
-                    })
-        
-        return json_response({"nodes": nodes, "edges": edges})
-    except Exception as e:
-        log.error("viz/network error: %s", e)
-        return error_response("internal_error", "Internal server error", 500)
-
-
 # ─── APP FACTORY ─────────────────────────────────────────────────────
 
 def create_bridge_app():
@@ -1022,20 +626,10 @@ def create_bridge_app():
     # API endpoints
     app.router.add_get("/status", handle_status)
     app.router.add_get("/memories", handle_memories)
-    app.router.add_get("/api/memory-link-proposals", handle_get_memory_link_proposals)
-    app.router.add_post("/api/memory-link-proposals/generate", handle_generate_memory_link_proposals)
-    app.router.add_post("/api/memory-link-proposals/review", handle_review_memory_link_proposal)
-    app.router.add_get("/api/evidence-requests", handle_get_evidence_requests)
-    app.router.add_post("/api/evidence-requests/review", handle_review_evidence_request)
     app.router.add_get("/query", handle_query)
     app.router.add_post("/query", handle_query)
     app.router.add_post("/ingest", handle_ingest)
-    app.router.add_get("/hypotheses", handle_hypotheses)
-    app.router.add_get("/api/hypotheses/all", handle_all_hypotheses)
     app.router.add_get("/agent_log", handle_agent_log)
-    app.router.add_post("/consolidate", handle_consolidate)
-    app.router.add_post("/hypotheses/reject", handle_reject_hypothesis)
-    app.router.add_post("/hypotheses/status", handle_update_hypothesis_status)
     app.router.add_get("/simulations", handle_simulations)
     app.router.add_post("/simulations/dequeue", handle_dequeue_simulation)
     app.router.add_post("/cloud", handle_cloud_proxy)
@@ -1048,32 +642,20 @@ def create_bridge_app():
     # Observatory visualization endpoints
     app.router.add_get("/api/viz/timeline", handle_viz_timeline)
     app.router.add_get("/api/viz/skymap", handle_viz_skymap)
-    app.router.add_get("/api/viz/hypotheses", handle_viz_hypotheses)
-    app.router.add_get("/api/viz/network", handle_viz_network)
-
-    # Hypothesis Review Council (Phase 18)
-    app.router.add_get("/api/council/decisions", handle_council_decisions)
-    app.router.add_get("/api/council/reviews", handle_council_reviews)
-    app.router.add_post("/api/council/override", handle_council_override)
-    app.router.add_post("/api/council/reprocess", handle_council_reprocess)
 
     # High-Energy Transients (Phase 19)
     app.router.add_get("/api/viz/transients", handle_viz_transients)
 
-    # Mission Tracker (Phase 20)
-    app.router.add_get("/api/viz/missions", handle_viz_missions)
-
     return app
 
 
-def run_bridge(port, ingest_agent, memory, agent_log, nemotron, consolidate_agent=None):
-    """Start the bridge server (called from manatuabon_agent.py in a thread)."""
-    global _ingest_agent, _memory, _agent_log, _nemotron, _consolidate_agent, _start_time
+def run_bridge(port, ingest_agent, memory, agent_log, nemotron):
+    """Start the bridge server (called from ``python -m manatuabon`` in a thread)."""
+    global _ingest_agent, _memory, _agent_log, _nemotron, _start_time
     _ingest_agent = ingest_agent
     _memory = memory
     _agent_log = agent_log
     _nemotron = nemotron
-    _consolidate_agent = consolidate_agent
 
     from datetime import datetime
     _start_time = datetime.now().isoformat()

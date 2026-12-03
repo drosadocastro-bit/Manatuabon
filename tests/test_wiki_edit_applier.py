@@ -54,10 +54,9 @@ def _good_replace_bundle(pid="prop_1") -> dict:
         "proposal_id": pid,
         "target_path": "domains/sgra.md",
         "operation": "replace",
-        "new_content": "# Sgr A*\n\nnew body citing mem:1 and hyp:H-REAL.\n",
+        "new_content": "# Sgr A*\n\nnew body citing mem:1.\n",
         "citations": [
             {"kind": "mem", "id": 1},
-            {"kind": "hyp", "id": "H-REAL"},
         ],
         "rationale": "synthesizes mem:1 into the sgra domain page",
         "generator": "wiki_synthesis_worker",
@@ -90,7 +89,7 @@ def test_applier_replaces_file_and_moves_bundle(env):
     assert result.rejected == []
     target = env["wiki"] / "domains" / "sgra.md"
     assert target.exists()
-    assert "hyp:H-REAL" in target.read_text(encoding="utf-8")
+    assert "mem:1" in target.read_text(encoding="utf-8")
     assert (env["wiki"] / APPLIED_DIR / "prop_1.json").exists()
     assert not (approved / "prop_1.json").exists()
 
@@ -115,7 +114,7 @@ def test_applier_emits_synthesis_log_entry(env):
     assert "prop_1" not in log_text   # proposal_id is not in title
     assert "domains/sgra.md" in log_text
     assert "mem:1" in log_text
-    assert "hyp:H-REAL" in log_text
+    assert "mem:1" in log_text
 
 
 def test_applier_strips_duplicated_section_heading(env):
@@ -158,7 +157,7 @@ def test_applier_rejects_bundle_with_unresolved_citation(env):
     _drop_bundle(env["wiki"] / APPROVED_DIR, "prop_ghost", bundle)
     result = WikiEditApplier(wiki_path=env["wiki"], db_path=env["db"]).run_once()
     assert result.applied == []
-    assert result.rejected[0]["code"] == "unresolved_citation_hyp"
+    assert result.rejected[0]["code"] == "bad_citation_kind"
     # No file written.
     assert not (env["wiki"] / "domains" / "sgra.md").exists()
 

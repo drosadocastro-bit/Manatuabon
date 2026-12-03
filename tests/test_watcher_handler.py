@@ -1,7 +1,7 @@
 from pathlib import Path
 
-import manatuabon_agent as agent_module
-from manatuabon_agent import WatcherHandler
+import manatuabon.core.ingest_agent as agent_module
+from manatuabon.core.ingest_agent import WatcherHandler
 
 
 class FakeIngest:

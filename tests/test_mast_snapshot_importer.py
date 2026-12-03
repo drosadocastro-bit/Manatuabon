@@ -1,9 +1,9 @@
 import tempfile
 from pathlib import Path
 
-from db_init import ensure_runtime_db
-from manatuabon_agent import MemoryManager
-from mast_snapshot_importer import (
+from manatuabon.db.db_init import ensure_runtime_db
+from manatuabon.core.memory_manager import MemoryManager
+from manatuabon.importers.mast_snapshot_importer import (
     build_mast_snapshot_bundle,
     collect_mast_snapshot,
     ingest_mast_bundle,
@@ -71,7 +71,7 @@ def test_collect_mast_snapshot_filters_to_requested_collections():
 
 def test_direct_mast_bundle_ingest_populates_runtime_db_without_auto_hypothesis():
     snapshot = collect_mast_snapshot("M87", radius_deg=0.05, collections=["JWST", "HST"], max_results=10, fetcher=fake_fetcher)
-    bundle = build_mast_snapshot_bundle(snapshot, allow_new_hypothesis=False)
+    bundle = build_mast_snapshot_bundle(snapshot)
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
         tmp_path = Path(tmpdir)
@@ -84,15 +84,13 @@ def test_direct_mast_bundle_ingest_populates_runtime_db_without_auto_hypothesis(
 
         memory = MemoryManager(db_path)
         memories = memory.get_memories()
-        hypotheses = memory.get_all_hypotheses(normalized=True)
         del memory
 
         assert agent_log_path.exists(), agent_log_path
         assert result is not None, result
         assert result["id"] == 1, result
-        assert result.get("hypothesis_generated") is None, result
+        assert "hypothesis_generated" not in result, result
         assert any(item["summary"].startswith("Structured MAST snapshot bundle") for item in memories), memories
-        assert not any(hypothesis["id"].startswith("AUTO-") for hypothesis in hypotheses), hypotheses
 
 
 def main():

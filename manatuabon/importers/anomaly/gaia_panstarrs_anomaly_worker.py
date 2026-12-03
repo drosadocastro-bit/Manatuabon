@@ -9,7 +9,6 @@ from datetime import datetime
 from pathlib import Path
 
 from manatuabon.importers.anomaly.base_anomaly_detector import (
-    StructuredBundleOnlyNemotron,
     iso_timestamp,
     sanitize_filename,
     _coerce_float,
@@ -31,7 +30,7 @@ from manatuabon.importers.anomaly.base_anomaly_detector import (
     _extract_gaia_rows,
 )
 
-from extinction_lookup import dereddened_color
+from manatuabon.fetchers.extinction_lookup import dereddened_color
 
 
 GAIA_PANSTARRS_ACKNOWLEDGEMENT = (
@@ -315,13 +314,10 @@ def build_gaia_panstarrs_anomaly_bundle(profile: dict) -> dict:
         "topics": ["observational anomaly triage", "Gaia astrometry", "Pan-STARRS photometry", "cross-survey review"],
         "anomalies": anomalies,
         "significance": significance,
-        "supports_hypothesis": None,
-        "challenges_hypothesis": None,
         "domain_tags": ["observations", "anomaly_detection", "gaia", "panstarrs", "cross_match"],
         "source_catalogs": ["Gaia DR3", "Pan-STARRS DR2"],
         "target": {"name": "Gaia DR3 vs Pan-STARRS DR2", "input_target": "Gaia DR3:Pan-STARRS DR2", "kind": "observational_cross_match"},
         "structured_evidence": {"anomaly_profile": profile},
-        "new_hypothesis": None,
         "manatuabon_context": {
             "acknowledgement": GAIA_PANSTARRS_ACKNOWLEDGEMENT,
             "recommended_mode": "evidence_only",

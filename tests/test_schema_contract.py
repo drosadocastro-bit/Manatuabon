@@ -10,11 +10,9 @@ import os
 import pytest
 from pathlib import Path
 
-from schema_constants import (
+from manatuabon.schema_constants import (
     QUEUE_TABLES, QUEUE_REQUIRED_COLUMNS, QUEUE_STATUSES,
     PENDING, RUNNING, DONE, FAILED,
-    HYPOTHESIS_STATUSES, HYPOTHESIS_TERMINAL_STATUSES,
-    EVIDENCE_REQUEST_STATUSES, MEMORY_LINK_PROPOSAL_STATUSES,
 )
 
 
@@ -24,7 +22,7 @@ from schema_constants import (
 def fresh_db(tmp_path):
     """Create a fresh database using db_init.init_db."""
     db_file = tmp_path / "test_schema.db"
-    from db_init import init_db
+    from manatuabon.db.db_init import init_db
     conn = init_db(db_file)
     yield conn
     conn.close()
@@ -118,40 +116,20 @@ class TestSchemaConstants:
     def test_queue_statuses_are_four(self):
         assert QUEUE_STATUSES == {"pending", "running", "done", "failed"}
 
-    def test_terminal_is_subset_of_hypothesis(self):
-        assert HYPOTHESIS_TERMINAL_STATUSES <= HYPOTHESIS_STATUSES
-
-    def test_evidence_request_statuses(self):
-        assert EVIDENCE_REQUEST_STATUSES == {"pending", "completed", "dismissed"}
-
-    def test_proposal_statuses(self):
-        assert MEMORY_LINK_PROPOSAL_STATUSES == {
-            "pending", "superseded", "approved", "rejected",
-        }
-
-    def test_no_overlap_queue_and_hypothesis_namespaces(self):
-        """Queue 'done'/'failed' should not appear as hypothesis statuses."""
-        overlap = QUEUE_STATUSES & HYPOTHESIS_STATUSES
-        # 'pending' legitimately appears in both domains but with different semantics
-        assert overlap <= {"pending"}, (
-            f"Unexpected overlap between queue and hypothesis statuses: {overlap}"
-        )
-
-
 # ── Inline hardcoding regression check ───────────────────────────────
 
 class TestNoProcessingRegression:
     """The 'processing' bug (D2) must not return."""
 
     def test_no_processing_in_agent(self):
-        with open("manatuabon_agent.py", "r", encoding="utf-8") as f:
+        with open("manatuabon/__main__.py", "r", encoding="utf-8") as f:
             source = f.read()
         assert "status='processing'" not in source, (
-            "manatuabon_agent.py still uses 'processing' — violates ADR-002"
+            "manatuabon/__main__.py still uses 'processing' — violates ADR-002"
         )
 
     def test_no_processing_in_simulation_worker(self):
-        with open("simulation_worker.py", "r", encoding="utf-8") as f:
+        with open("manatuabon/workers/simulation_worker.py", "r", encoding="utf-8") as f:
             source = f.read()
         assert "status='processing'" not in source, (
             "simulation_worker.py still uses 'processing' — violates ADR-002"

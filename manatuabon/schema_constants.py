@@ -25,53 +25,6 @@ QUEUE_REQUIRED_COLUMNS = {
 
 QUEUE_TABLES = frozenset({"mast_queue", "radio_queue", "simulations"})
 
-# ── Hypothesis status values (GOVERNANCE.md §6) ──────────────────────
-# Governance-controlled — changes require GOVERNANCE.md amendment.
-
-HYP_PROPOSED = "proposed"
-HYP_ACTIVE = "active"
-HYP_ACCEPTED = "accepted"
-HYP_NEEDS_REVISION = "needs_revision"
-HYP_HELD = "held"
-HYP_REJECTED = "rejected"
-HYP_REJECTED_AUTO = "rejected_auto"
-HYP_REJECTED_INSUFFICIENT = "rejected_insufficient_evidence"
-HYP_MERGED = "merged"
-HYP_PROMOTED = "promoted"
-HYP_FLAGGED = "flagged"
-HYP_ARCHIVED = "archived"
-
-HYPOTHESIS_STATUSES = frozenset({
-    HYP_PROPOSED, HYP_ACTIVE, HYP_ACCEPTED, HYP_NEEDS_REVISION,
-    HYP_HELD, HYP_REJECTED, HYP_REJECTED_AUTO, HYP_REJECTED_INSUFFICIENT,
-    HYP_MERGED, HYP_PROMOTED, HYP_FLAGGED, HYP_ARCHIVED,
-})
-
-# Terminal statuses — confidence decay and re-review skip these.
-HYPOTHESIS_TERMINAL_STATUSES = frozenset({
-    HYP_REJECTED, HYP_REJECTED_AUTO, HYP_REJECTED_INSUFFICIENT,
-    HYP_MERGED, HYP_ARCHIVED,
-})
-
-# ── Evidence request statuses ─────────────────────────────────────────
-
-EVR_PENDING = "pending"
-EVR_COMPLETED = "completed"
-EVR_DISMISSED = "dismissed"
-
-EVIDENCE_REQUEST_STATUSES = frozenset({EVR_PENDING, EVR_COMPLETED, EVR_DISMISSED})
-
-# ── Memory link proposal statuses ────────────────────────────────────
-
-MLP_PENDING = "pending"
-MLP_SUPERSEDED = "superseded"
-MLP_APPROVED = "approved"
-MLP_REJECTED = "rejected"
-
-MEMORY_LINK_PROPOSAL_STATUSES = frozenset({
-    MLP_PENDING, MLP_SUPERSEDED, MLP_APPROVED, MLP_REJECTED,
-})
-
 # ── Chat session lifecycle ───────────────────────────────────────────
 
 CHAT_SESSION_ACTIVE = "active"

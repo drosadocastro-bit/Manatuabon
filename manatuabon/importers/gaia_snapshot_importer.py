@@ -8,7 +8,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from manatuabon.importers.base_snapshot_importer import (
-    StructuredBundleOnlyNemotron,
     iso_timestamp,
     sanitize_filename,
     write_snapshot_files,
@@ -143,10 +142,6 @@ def collect_gaia_snapshot(
 
 def build_gaia_snapshot_bundle(
     snapshot: dict,
-    *,
-    supports_hypothesis: str | None = None,
-    hypothesis_focus: str | None = None,
-    allow_new_hypothesis: bool = False,
 ) -> dict:
     query = snapshot.get("query", {}) if isinstance(snapshot.get("query"), dict) else {}
     summary = snapshot.get("summary", {}) if isinstance(snapshot.get("summary"), dict) else {}
@@ -197,8 +192,6 @@ def build_gaia_snapshot_bundle(
         "topics": ["Gaia DR3", "stellar astrometry", "catalog snapshot", "kinematics"],
         "anomalies": anomalies,
         "significance": significance,
-        "supports_hypothesis": supports_hypothesis,
-        "challenges_hypothesis": None,
         "domain_tags": ["observations", "stellar_astrometry", "gaia"],
         "source_catalogs": ["Gaia DR3", "https://gea.esac.esa.int/archive/"],
         "target": {
@@ -212,20 +205,7 @@ def build_gaia_snapshot_bundle(
             "bright_star_count": bright_count,
             "stars": stars,
         },
-        "new_hypothesis": None if (supports_hypothesis or not allow_new_hypothesis) else {
-            "title": f"Gaia observational snapshot near RA {query.get('ra_center')}",
-            "body": " ".join([
-                bundle_summary,
-                "Treat this as provenance-rich stellar context that should guide follow-up rather than autonomous acceptance.",
-            ]),
-            "confidence": 0.46,
-            "predictions": [
-                "Repeated Gaia snapshots for the same cone should remain stable aside from archive updates or changed query limits.",
-                "Cones with strong proper-motion and parallax coverage can be paired with SDSS or other surveys for controlled anomaly triage.",
-            ],
-        },
         "manatuabon_context": {
-            "hypothesis_focus": hypothesis_focus,
             "acknowledgement": GAIA_ACKNOWLEDGEMENT,
             "recommended_mode": "evidence_only",
         },
@@ -261,9 +241,6 @@ def main() -> int:
     label = f"{args.ra_center}_{args.dec_center}"
     bundle = build_gaia_snapshot_bundle(
         snapshot,
-        supports_hypothesis=args.supports_hypothesis,
-        hypothesis_focus=args.hypothesis_focus,
-        allow_new_hypothesis=not args.evidence_only,
     )
     raw_path, bundle_json, bundle_md = write_gaia_snapshot_files(snapshot, bundle, Path(args.inbox), label)
     return run_ingest_cli(args, bundle_json, raw_path=raw_path, bundle_md=bundle_md, raw_label="Raw snapshot")

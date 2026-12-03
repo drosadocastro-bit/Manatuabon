@@ -8,7 +8,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from manatuabon.importers.base_snapshot_importer import (
-    StructuredBundleOnlyNemotron,
     iso_timestamp,
     sanitize_filename,
     write_snapshot_files,
@@ -236,10 +235,6 @@ def collect_gracedb_query_snapshot(client, query: str, mode: str = "superevents"
 
 def build_gracedb_snapshot_bundle(
     snapshot: dict,
-    *,
-    supports_hypothesis: str | None = None,
-    hypothesis_focus: str | None = None,
-    allow_new_hypothesis: bool = True,
 ) -> dict:
     kind = snapshot.get("kind")
     related = snapshot.get("related", {})
@@ -317,8 +312,6 @@ def build_gracedb_snapshot_bundle(
         "topics": topics,
         "anomalies": anomalies,
         "significance": significance,
-        "supports_hypothesis": supports_hypothesis,
-        "challenges_hypothesis": None,
         "domain_tags": sorted(set(domain_tags)),
         "source_catalogs": ["GraceDB", DEFAULT_GRACEDB_SERVICE_URL],
         "target": {
@@ -327,20 +320,7 @@ def build_gracedb_snapshot_bundle(
             "kind": snapshot.get("kind"),
         },
         "structured_evidence": structured_evidence,
-        "new_hypothesis": None if (supports_hypothesis or not allow_new_hypothesis) else {
-            "title": f"GraceDB snapshot: {snapshot.get('object_id') or snapshot.get('query')}",
-            "body": " ".join([
-                summary,
-                "Use this snapshot as provenance-rich event evidence and analyst workflow context rather than a direct autonomous conclusion.",
-            ]),
-            "confidence": 0.6,
-            "predictions": [
-                "Subsequent GraceDB snapshots for the same object should preserve stable identifiers while labels, logs, and related files may evolve.",
-                "If the event or superevent is materially updated, a later snapshot should expose changed workflow metadata through logs, files, or labels.",
-            ],
-        },
         "manatuabon_context": {
-            "hypothesis_focus": hypothesis_focus,
             "acknowledgement": GRACEDB_ACKNOWLEDGEMENT,
             "service_url": DEFAULT_GRACEDB_SERVICE_URL,
         },
@@ -397,9 +377,6 @@ def main() -> int:
 
     bundle = build_gracedb_snapshot_bundle(
         snapshot,
-        supports_hypothesis=args.supports_hypothesis,
-        hypothesis_focus=args.hypothesis_focus,
-        allow_new_hypothesis=not args.evidence_only,
     )
     raw_path, bundle_json, bundle_md = write_gracedb_snapshot_files(snapshot, bundle, Path(args.inbox), label)
     print(f"Raw snapshot written: {raw_path}")
@@ -413,9 +390,6 @@ def main() -> int:
         )
         print(f"Ingested memory #{ingested['id']} into DB: {Path(args.db)}")
         print(f"Ingest summary: {ingested['summary']}")
-        generated = ingested.get("hypothesis_generated") or {}
-        if generated.get("id") and generated.get("title"):
-            print(f"Generated hypothesis: {generated['id']} - {generated['title']}")
     return 0
 
 

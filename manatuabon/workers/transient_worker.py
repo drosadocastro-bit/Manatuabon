@@ -9,7 +9,7 @@ from pathlib import Path
 from astroquery.heasarc import Heasarc
 from astropy.io import fits
 import numpy as np
-from db_init import ensure_runtime_db
+from manatuabon.db.db_init import ensure_runtime_db
 from manatuabon import PROJECT_ROOT
 from .base_worker import BaseWorker
 

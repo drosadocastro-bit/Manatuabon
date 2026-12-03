@@ -1,16 +1,16 @@
 import tempfile
 from pathlib import Path
 
-from db_init import ensure_runtime_db
-from gaia_snapshot_importer import build_gaia_snapshot_bundle, write_gaia_snapshot_files
-from gaia_ztf_anomaly_worker import (
+from manatuabon.db.db_init import ensure_runtime_db
+from manatuabon.importers.gaia_snapshot_importer import build_gaia_snapshot_bundle, write_gaia_snapshot_files
+from manatuabon.importers.anomaly.gaia_ztf_anomaly_worker import (
     build_gaia_ztf_anomaly_bundle,
     build_gaia_ztf_anomaly_profile,
     ingest_gaia_ztf_bundle,
     write_gaia_ztf_anomaly_files,
 )
-from manatuabon_agent import MemoryManager
-from ztf_snapshot_importer import build_ztf_snapshot_bundle, write_ztf_snapshot_files
+from manatuabon.core.memory_manager import MemoryManager
+from manatuabon.importers.ztf_snapshot_importer import build_ztf_snapshot_bundle, write_ztf_snapshot_files
 
 
 GAIA_SNAPSHOT = {
@@ -41,8 +41,8 @@ ZTF_SNAPSHOT = {
 
 
 def test_build_gaia_ztf_profile_detects_candidate():
-    gaia_bundle = build_gaia_snapshot_bundle(GAIA_SNAPSHOT, allow_new_hypothesis=False)
-    ztf_bundle = build_ztf_snapshot_bundle(ZTF_SNAPSHOT, allow_new_hypothesis=False)
+    gaia_bundle = build_gaia_snapshot_bundle(GAIA_SNAPSHOT)
+    ztf_bundle = build_ztf_snapshot_bundle(ZTF_SNAPSHOT)
     profile = build_gaia_ztf_anomaly_profile(gaia_bundle, ztf_bundle, max_sep_arcsec=5.0, pm_threshold_masyr=10.0, seeing_threshold=2.5)
 
     assert profile["match_summary"]["matched_star_count"] == 1, profile
@@ -58,8 +58,8 @@ def test_build_gaia_ztf_profile_detects_candidate():
 
 
 def test_direct_gaia_ztf_bundle_ingest_populates_runtime_db_without_auto_hypothesis():
-    gaia_bundle = build_gaia_snapshot_bundle(GAIA_SNAPSHOT, allow_new_hypothesis=False)
-    ztf_bundle = build_ztf_snapshot_bundle(ZTF_SNAPSHOT, allow_new_hypothesis=False)
+    gaia_bundle = build_gaia_snapshot_bundle(GAIA_SNAPSHOT)
+    ztf_bundle = build_ztf_snapshot_bundle(ZTF_SNAPSHOT)
     profile = build_gaia_ztf_anomaly_profile(gaia_bundle, ztf_bundle, max_sep_arcsec=5.0, pm_threshold_masyr=10.0, seeing_threshold=2.5)
     bundle = build_gaia_ztf_anomaly_bundle(profile)
 
@@ -77,14 +77,12 @@ def test_direct_gaia_ztf_bundle_ingest_populates_runtime_db_without_auto_hypothe
         result = ingest_gaia_ztf_bundle(bundle_json, db_path=db_path, agent_log_path=agent_log_path)
         memory = MemoryManager(db_path)
         memories = memory.get_memories()
-        hypotheses = memory.get_all_hypotheses(normalized=True)
         del memory
 
         assert agent_log_path.exists(), agent_log_path
         assert result["id"] == 1, result
-        assert result.get("hypothesis_generated") is None, result
+        assert "hypothesis_generated" not in result, result
         assert any(item["summary"].startswith("Gaia x ZTF anomaly profile") for item in memories), memories
-        assert not any(hypothesis["id"].startswith("AUTO-") for hypothesis in hypotheses), hypotheses
 
 
 def main():

@@ -3,7 +3,7 @@
 import math
 import unittest
 
-from extinction_lookup import (
+from manatuabon.fetchers.extinction_lookup import (
     SF11_COEFFICIENTS,
     dereddened_color,
     deredden_mag,

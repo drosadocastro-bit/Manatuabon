@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from manatuabon.core.ingestion_guard import validate_manifest_steps, validate_path
-from pulsar_glitch_importer import DEFAULT_DB_PATH, DEFAULT_INBOX_DIR
+from manatuabon.importers.pulsar_glitch_importer import DEFAULT_DB_PATH, DEFAULT_INBOX_DIR
 
 
 SUPPORTED_WORKERS = {"gaia_sdss", "gaia_panstarrs", "gaia_ztf"}
@@ -26,7 +26,7 @@ def iso_timestamp() -> str:
 
 
 def _run_gaia_sdss(step: dict, output_dir: Path, *, db_path: Path, agent_log_path: Path, ingest: bool) -> dict:
-    from gaia_sdss_anomaly_worker import (
+    from manatuabon.importers.anomaly.gaia_sdss_anomaly_worker import (
         build_gaia_sdss_anomaly_bundle,
         build_gaia_sdss_anomaly_profile,
         ingest_gaia_sdss_bundle,
@@ -54,7 +54,7 @@ def _run_gaia_sdss(step: dict, output_dir: Path, *, db_path: Path, agent_log_pat
 
 
 def _run_gaia_panstarrs(step: dict, output_dir: Path, *, db_path: Path, agent_log_path: Path, ingest: bool) -> dict:
-    from gaia_panstarrs_anomaly_worker import (
+    from manatuabon.importers.anomaly.gaia_panstarrs_anomaly_worker import (
         build_gaia_panstarrs_anomaly_bundle,
         build_gaia_panstarrs_anomaly_profile,
         ingest_gaia_panstarrs_bundle,
@@ -82,7 +82,7 @@ def _run_gaia_panstarrs(step: dict, output_dir: Path, *, db_path: Path, agent_lo
 
 
 def _run_gaia_ztf(step: dict, output_dir: Path, *, db_path: Path, agent_log_path: Path, ingest: bool) -> dict:
-    from gaia_ztf_anomaly_worker import (
+    from manatuabon.importers.anomaly.gaia_ztf_anomaly_worker import (
         build_gaia_ztf_anomaly_bundle,
         build_gaia_ztf_anomaly_profile,
         ingest_gaia_ztf_bundle,

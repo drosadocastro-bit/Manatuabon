@@ -10,7 +10,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from manatuabon.importers.base_snapshot_importer import (
-    StructuredBundleOnlyNemotron,
     iso_timestamp,
     sanitize_filename,
     write_snapshot_files,
@@ -109,10 +108,6 @@ def collect_ztf_snapshot(
 
 def build_ztf_snapshot_bundle(
     snapshot: dict,
-    *,
-    supports_hypothesis: str | None = None,
-    hypothesis_focus: str | None = None,
-    allow_new_hypothesis: bool = False,
 ) -> dict:
     query = snapshot.get("query", {}) if isinstance(snapshot.get("query"), dict) else {}
     summary = snapshot.get("summary", {}) if isinstance(snapshot.get("summary"), dict) else {}
@@ -152,8 +147,6 @@ def build_ztf_snapshot_bundle(
         "topics": ["ZTF", "time-domain survey", "image metadata snapshot", "transient follow-up"],
         "anomalies": anomalies,
         "significance": significance,
-        "supports_hypothesis": supports_hypothesis,
-        "challenges_hypothesis": None,
         "domain_tags": ["observations", "time_domain", "ztf", "irsa"],
         "source_catalogs": ["ZTF via IRSA", "https://irsa.ipac.caltech.edu/Missions/ztf.html"],
         "target": {
@@ -166,20 +159,7 @@ def build_ztf_snapshot_bundle(
             "summary": summary,
             "frames": frames,
         },
-        "new_hypothesis": None if (supports_hypothesis or not allow_new_hypothesis) else {
-            "title": f"ZTF observational snapshot near RA {query.get('ra_center')}",
-            "body": " ".join([
-                bundle_summary,
-                "Treat this as provenance-rich time-domain metadata that should guide follow-up rather than autonomous acceptance.",
-            ]),
-            "confidence": 0.45,
-            "predictions": [
-                "Repeated ZTF metadata snapshots for the same field should preserve a stable frame distribution unless the archive expands.",
-                "Fields with multi-filter coverage and good seeing are stronger candidates for transient anomaly review than sparse single-filter footprints.",
-            ],
-        },
         "manatuabon_context": {
-            "hypothesis_focus": hypothesis_focus,
             "acknowledgement": ZTF_ACKNOWLEDGEMENT,
             "recommended_mode": "evidence_only",
         },
@@ -217,9 +197,6 @@ def main() -> int:
     label = f"{args.ra_center}_{args.dec_center}"
     bundle = build_ztf_snapshot_bundle(
         snapshot,
-        supports_hypothesis=args.supports_hypothesis,
-        hypothesis_focus=args.hypothesis_focus,
-        allow_new_hypothesis=not args.evidence_only,
     )
     raw_path, bundle_json, bundle_md = write_ztf_snapshot_files(snapshot, bundle, Path(args.inbox), label)
     return run_ingest_cli(args, bundle_json, raw_path=raw_path, bundle_md=bundle_md, raw_label="Raw snapshot")

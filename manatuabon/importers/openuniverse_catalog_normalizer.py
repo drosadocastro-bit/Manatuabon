@@ -8,7 +8,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from cross_survey_catalog_anomaly_worker import load_catalog_rows, normalize_catalog_rows
+from manatuabon.importers.anomaly.cross_survey_catalog_anomaly_worker import load_catalog_rows, normalize_catalog_rows
 
 
 def sanitize_filename(text: str) -> str:
