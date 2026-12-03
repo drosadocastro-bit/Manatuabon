@@ -361,7 +361,7 @@ async def handle_query(request):
     referenced = extract_referenced_memories(response_text)
     referenced_memories = _memory.get_memories_by_ids(referenced)
     confidence = build_query_confidence(referenced_memories, response_text)
-    audit = await audit_llm_answer("query", getattr(_nemotron, "model", "local"), query, response_text)
+    audit = await audit_llm_answer("query", getattr(_nemotron, "model", "local"), dialogue_query, response_text)
 
     return json_response({
         "answer": response_text,
@@ -536,7 +536,7 @@ async def handle_cloud_query(request):
     referenced = extract_referenced_memories(answer)
     referenced_memories = _memory.get_memories_by_ids(referenced)
     confidence = build_query_confidence(referenced_memories, answer)
-    audit = await audit_llm_answer("cloud_query", anthropic_body["model"], prompt, answer)
+    audit = await audit_llm_answer("cloud_query", anthropic_body["model"], dialogue_query, answer)
     return json_response({
         "answer": answer,
         "sources": referenced,

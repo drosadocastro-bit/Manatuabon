@@ -97,7 +97,11 @@ def test_query_response_includes_audit(tmp_path, monkeypatch):
 
     async def run():
         async with TestClient(TestServer(bridge.create_bridge_app())) as client:
-            resp = await client.post("/query", json={"prompt": "What about M87?"})
+            resp = await client.post("/query", json={"prompt": "What about M87?", "messages": [
+                {"role": "user", "content": "Any JWST data on M87?"},
+                {"role": "assistant", "content": "Yes, three observations."},
+                {"role": "user", "content": "What about M87?"},
+            ]})
             return resp.status, await resp.json()
 
     status, data = asyncio.run(run())
@@ -106,3 +110,4 @@ def test_query_response_includes_audit(tmp_path, monkeypatch):
     assert data["audit"]["status"] == "ok" and data["audit"]["verdict"] == "no_issues_detected"
     trace = json.loads((Path(data["audit"]["report_dir"]) / "trace.json").read_text(encoding="utf-8"))
     assert trace["prompt"]["context_items"][0].endswith("MAST snapshot for M87")
+    assert "Any JWST data on M87?" in trace["prompt"]["user_prompt"]
