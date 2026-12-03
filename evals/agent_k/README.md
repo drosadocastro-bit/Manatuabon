@@ -34,8 +34,13 @@ unshare -rn env PATH=$HOME/tools/agentk-18dfe91/bin:$PATH python3 evals/agent_k/
 ```
 
 The script refuses to run unless the installed `agent-k` records the pinned commit.
-It writes `results/<case>/evaluation.{json,md}` and `results/summary.json`, and prints
-the table below. Two consecutive runs produced byte-identical results.
+Each invocation writes `<case>/evaluation.{json,md}` and `summary.json` to a fresh
+system temporary directory and prints its path on stderr. To choose the location,
+pass `--out` with a path that does not exist yet, inside or outside the repo.
+The committed `results/` directory contains historical artifacts and is never
+used as input. A failed evaluator exits nonzero without publishing a summary;
+partial files, if any, remain in that run's output directory for diagnosis.
+Artifact paths in the new summary are relative to the output directory.
 
 ## Expected vs observed (Agent_K `18dfe91`, `--uncalibrated`)
 
