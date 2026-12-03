@@ -120,3 +120,10 @@ def test_finds_cli_next_to_python_when_not_on_path(tmp_path, monkeypatch):
     found = agent_k._command()
     expected = shutil.which("agent-k", path=str(Path(sys.executable).parent))
     assert found == expected
+
+
+@pytest.mark.parametrize("script", ["start_manatuabon.ps1", "start_manatuabon.bat"])
+def test_start_scripts_serve_ui_on_localhost_only(script):
+    text = (Path(__file__).resolve().parents[1] / script).read_text(encoding="utf-8")
+    servers = [line for line in text.splitlines() if "http.server" in line]
+    assert servers and all("--bind 127.0.0.1" in line for line in servers)

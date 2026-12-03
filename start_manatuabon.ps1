@@ -15,7 +15,7 @@ Write-Host "[1/14] Migrating database schema..." -ForegroundColor Yellow
 & $PythonExe -m manatuabon.db.db_init
 
 Write-Host "[2/14] Starting UI Server (Port 8765)..." -ForegroundColor Green
-Start-Process -FilePath $PythonExe -ArgumentList "-m http.server 8765" -Wait:$false
+Start-Process -FilePath $PythonExe -ArgumentList "-m http.server 8765 --bind 127.0.0.1" -Wait:$false
 
 Write-Host "[3/14] Starting Agent Brain (Port 7777)..." -ForegroundColor Green
 Start-Process -FilePath $PythonExe -ArgumentList "-m manatuabon --watch `"$ScriptDir\renders`" --inbox `"$ScriptDir\inbox`" --port 7777" -Wait:$false
@@ -28,7 +28,7 @@ Write-Host "[5/14] Starting ALMA/SETI Radio Worker..." -ForegroundColor Green
 Start-Process -FilePath $PythonExe -ArgumentList "-m manatuabon.workers.radio_worker" -Wait:$false
 
 Write-Host "[6/14] Launching Observatory Dashboard (Port 8766)..." -ForegroundColor Magenta
-Start-Process -FilePath $PythonExe -ArgumentList "-m http.server 8766" -Wait:$false
+Start-Process -FilePath $PythonExe -ArgumentList "-m http.server 8766 --bind 127.0.0.1" -Wait:$false
 
 Write-Host "[7/14] Starting High-Energy Transient Worker (Swift/MAXI)..." -ForegroundColor Green
 Start-Process -FilePath $PythonExe -ArgumentList "-m manatuabon.workers.transient_worker" -Wait:$false
